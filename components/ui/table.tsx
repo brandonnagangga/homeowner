@@ -8,7 +8,7 @@ export function Table({
   return (
     <div className="relative w-full overflow-x-auto">
       <table
-        className={cn("w-full caption-bottom text-sm text-[#1F2937]", className)}
+        className={cn("w-full caption-bottom text-sm text-[#111827]", className)}
         {...props}
       />
     </div>
@@ -21,7 +21,7 @@ export function TableHeader({
 }: React.HTMLAttributes<HTMLTableSectionElement>) {
   return (
     <thead
-      className={cn("border-b border-[#E5E7EB] bg-[#F5F8F6]", className)}
+      className={cn("border-b-2 border-[#E5E7EB] bg-[#F0F5F2]", className)}
       {...props}
     />
   );
@@ -46,7 +46,7 @@ export function TableRow({
   return (
     <tr
       className={cn(
-        "border-b border-[#E5E7EB] bg-white transition-colors hover:bg-[#F5F8F6]/70",
+        "border-b border-[#E5E7EB] bg-white transition-colors hover:bg-[#F5F8F6]",
         className,
       )}
       {...props}
@@ -61,7 +61,7 @@ export function TableHead({
   return (
     <th
       className={cn(
-        "h-11 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wide text-[#64748B]",
+        "h-12 whitespace-nowrap px-4 text-left align-middle text-xs font-bold uppercase tracking-wider text-[#1F2937]",
         className,
       )}
       {...props}
@@ -73,5 +73,10 @@ export function TableCell({
   className,
   ...props
 }: React.TdHTMLAttributes<HTMLTableCellElement>) {
-  return <td className={cn("px-4 py-3 align-middle", className)} {...props} />;
+  return (
+    <td
+      className={cn("px-4 py-3.5 align-middle font-medium text-[#111827]", className)}
+      {...props}
+    />
+  );
 }

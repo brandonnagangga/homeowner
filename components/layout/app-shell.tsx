@@ -94,6 +94,25 @@ export function AppShell({
     );
   }, [userRole]);
 
+  const groupedNavItems: Array<{ name: string; items: typeof visibleNavItems }> =
+    [];
+  for (const item of visibleNavItems) {
+    const existing = groupedNavItems.find((g) => g.name === item.group);
+    if (existing) {
+      existing.items.push(item);
+    } else {
+      groupedNavItems.push({ name: item.group, items: [item] });
+    }
+  }
+
+  const primaryMobileItems = visibleNavItems.filter(
+    (item) => item.mobilePrimary,
+  );
+  const mobileNavItems =
+    primaryMobileItems.length >= 4
+      ? primaryMobileItems.slice(0, 5)
+      : visibleNavItems.slice(0, 5);
+
   async function handleSwitchPreviewRole(targetRole: "admin" | "homeowner") {
     await fetch("/api/auth/preview-role", {
       method: "POST",
@@ -150,10 +169,10 @@ export function AppShell({
             </div>
             {!desktopCollapsed ? (
               <div className="leading-tight">
-                <span className="block text-sm font-semibold text-[#1F2937]">
+                <span className="block text-base font-bold tracking-tight text-[#111827]">
                   Resident
                 </span>
-                <span className="block text-xs font-medium text-[#15803D]">
+                <span className="block text-xs font-bold text-[#15803D]">
                   Portal
                 </span>
               </div>
@@ -170,56 +189,71 @@ export function AppShell({
           </button>
         </div>
 
-        {/* Navigation links */}
-        <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
-          {visibleNavItems.map((item) => {
-            const Icon = ICON_MAP[item.icon];
-            const effectivePath = pendingHref ?? pathname;
-            const isActive =
-              effectivePath === item.href ||
-              effectivePath.startsWith(`${item.href}/`);
+        {/* Navigation links (grouped per Miller's Law & Chunking) */}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+          {groupedNavItems.map((group) => (
+            <div key={group.name} className="space-y-1">
+              {!desktopCollapsed ? (
+                <p className="px-3 pb-1 text-[11px] font-bold uppercase tracking-wider text-[#6B7280]">
+                  {group.name}
+                </p>
+              ) : null}
+              {group.items.map((item) => {
+                const Icon = ICON_MAP[item.icon];
+                const effectivePath = pendingHref ?? pathname;
+                const isActive =
+                  effectivePath === item.href ||
+                  effectivePath.startsWith(`${item.href}/`);
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={() => {
-                  if (pathname !== item.href) {
-                    setPendingNav({ targetHref: item.href, fromPath: pathname });
-                  }
-                  setSidebarOpen(false);
-                }}
-                title={desktopCollapsed ? item.label : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
-                  isActive
-                    ? "bg-[#DCFCE7] font-medium text-[#15803D]"
-                    : "text-[#475569] hover:bg-[#F5F8F6] hover:text-[#1F2937]",
-                  desktopCollapsed && "lg:justify-center lg:px-2",
-                )}
-                aria-current={isActive ? "page" : undefined}
-              >
-                <Icon
-                  className={cn(
-                    "h-5 w-5 shrink-0",
-                    isActive ? "text-[#15803D]" : "text-[#64748B]",
-                  )}
-                  aria-hidden="true"
-                />
-                {!desktopCollapsed ? <span>{item.label}</span> : null}
-              </Link>
-            );
-          })}
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => {
+                      if (pathname !== item.href) {
+                        setPendingNav({
+                          targetHref: item.href,
+                          fromPath: pathname,
+                        });
+                      }
+                      setSidebarOpen(false);
+                    }}
+                    title={desktopCollapsed ? item.label : undefined}
+                    className={cn(
+                      "flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2.5 text-sm transition-colors",
+                      isActive
+                        ? "border-l-4 border-[#15803D] bg-[#DCFCE7] pl-2.5 font-bold text-[#15803D]"
+                        : "font-semibold text-[#1F2937] hover:bg-[#F5F8F6] hover:text-[#111827]",
+                      desktopCollapsed &&
+                        "lg:justify-center lg:border-l-0 lg:px-2",
+                    )}
+                    aria-current={isActive ? "page" : undefined}
+                  >
+                    <Icon
+                      className={cn(
+                        "h-5 w-5 shrink-0",
+                        isActive ? "text-[#15803D]" : "text-[#4B5563]",
+                      )}
+                      aria-hidden="true"
+                    />
+                    {!desktopCollapsed ? <span>{item.label}</span> : null}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         {/* Sidebar role footer */}
         <div className="border-t border-[#E5E7EB] p-3">
           {!desktopCollapsed ? (
-            <div className="rounded-lg bg-[#F5F8F6] px-3 py-2">
-              <p className="truncate text-xs font-medium text-[#1F2937]">
+            <div className="rounded-lg border border-[#E5E7EB] bg-[#F5F8F6] px-3 py-2.5">
+              <p className="truncate text-sm font-bold text-[#111827]">
                 {userName}
               </p>
-              <p className="text-xs capitalize text-[#64748B]">{userRole} Account</p>
+              <p className="text-xs font-semibold capitalize text-[#4B5563]">
+                {userRole} Account
+              </p>
             </div>
           ) : (
             <div className="flex justify-center">
@@ -266,12 +300,12 @@ export function AppShell({
             </button>
 
             <div>
-              <div className="flex items-center gap-1.5 text-xs text-[#64748B]">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4B5563]">
                 <span>Resident Portal</span>
                 <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="text-[#15803D]">{pageTitle}</span>
+                <span className="font-bold text-[#15803D]">{pageTitle}</span>
               </div>
-              <h1 className="text-lg font-semibold leading-tight text-[#1F2937] sm:text-xl">
+              <h1 className="text-lg font-bold leading-tight text-[#111827] sm:text-xl">
                 {pageTitle}
               </h1>
             </div>
@@ -383,16 +417,16 @@ export function AppShell({
           </div>
         ) : null}
 
-        {/* Page Body (extra bottom padding on mobile for bottom nav bar) */}
-        <main className="flex-1 p-4 pb-24 sm:p-6 lg:pb-6">{children}</main>
+        {/* Page Body (extra bottom padding on mobile for bottom nav bar + FAB) */}
+        <main className="flex-1 p-4 pb-28 sm:p-6 lg:pb-8">{children}</main>
 
-        {/* Mobile-First Bottom Navigation Bar */}
+        {/* Mobile-First Bottom Navigation Bar (Pareto + Fitts's Law: 5 crisp non-truncating targets) */}
         <nav
           aria-label="Mobile quick navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7EB] bg-white/95 backdrop-blur lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#E5E7EB] bg-white/98 shadow-[0_-2px_10px_rgba(16,24,40,0.06)] backdrop-blur lg:hidden"
         >
-          <div className="grid grid-cols-5 px-1 py-1.5">
-            {visibleNavItems.slice(0, 5).map((item) => {
+          <div className="grid grid-cols-5 gap-0.5 px-1.5 py-1.5">
+            {mobileNavItems.map((item) => {
               const Icon = ICON_MAP[item.icon];
               const effectivePath = pendingHref ?? pathname;
               const isActive =
@@ -412,15 +446,21 @@ export function AppShell({
                     }
                   }}
                   className={cn(
-                    "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[11px] font-medium transition-colors",
+                    "flex min-h-[48px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-1.5 text-[11px] leading-none transition-colors",
                     isActive
-                      ? "bg-[#DCFCE7] text-[#15803D]"
-                      : "text-[#64748B] hover:text-[#1F2937]",
+                      ? "bg-[#DCFCE7] font-bold text-[#15803D]"
+                      : "font-semibold text-[#374151] hover:bg-[#F5F8F6] hover:text-[#111827]",
                   )}
                   aria-current={isActive ? "page" : undefined}
                 >
-                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span className="truncate max-w-full">{item.label}</span>
+                  <Icon
+                    className={cn(
+                      "h-5 w-5 shrink-0",
+                      isActive ? "text-[#15803D]" : "text-[#4B5563]",
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span className="whitespace-nowrap">{item.mobileLabel}</span>
                 </Link>
               );
             })}

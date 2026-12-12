@@ -150,11 +150,11 @@ export function PwaInstallFab() {
                 <div>
                   <h2
                     id="pwa-install-dialog-title"
-                    className="text-lg font-semibold text-[#1F2937]"
+                    className="text-lg font-bold text-[#111827]"
                   >
                     Install Resident Portal
                   </h2>
-                  <p className="text-xs text-[#64748B]">
+                  <p className="text-xs font-medium text-[#4B5563]">
                     Add to your home screen for fast mobile access.
                   </p>
                 </div>

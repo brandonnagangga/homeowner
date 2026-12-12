@@ -182,10 +182,10 @@ export function RegistrationsManager({
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
+        <h2 className="text-2xl font-bold tracking-tight text-[#111827]">
           Homeowner Registrations & Invitations
         </h2>
-        <p className="text-sm text-[#64748B]">
+        <p className="mt-1 text-sm font-medium text-[#4B5563]">
           Issue single-use invitation codes to verified homeowners and review
           pending account activations.
         </p>
@@ -269,93 +269,185 @@ export function RegistrationsManager({
         <Card>
           <CardHeader>
             <CardTitle>Issued Invitation Codes ({invitations.length})</CardTitle>
+            <CardDescription>
+              Copy and send the registration link or code to the homeowner.
+            </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Invitation Code</TableHead>
-                  <TableHead>Homeowner</TableHead>
-                  <TableHead>Property</TableHead>
-                  <TableHead>Registration Link</TableHead>
-                  <TableHead>Expires</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {invitations.map((inv) => (
-                  <TableRow key={inv.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-1.5">
-                        <span className="font-mono font-semibold text-[#15803D]">
-                          {inv.invitation_code}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={() =>
-                            handleCopy(inv.invitation_code, "Invitation code")
-                          }
-                          title="Copy invitation code"
-                          aria-label={`Copy code ${inv.invitation_code}`}
-                          className="rounded p-1 text-[#64748B] hover:bg-[#F5F8F6] hover:text-[#15803D]"
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </TableCell>
-                    <TableCell>{inv.homeowner_full_name}</TableCell>
-                    <TableCell>
-                      Building {inv.building_no} · Unit {inv.unit_no}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() =>
-                            handleCopy(
-                              getRegistrationUrl(inv.invitation_code),
-                              "Registration link",
-                            )
-                          }
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          <span>Copy Link</span>
-                        </Button>
-                        <Button asChild size="sm" variant="secondary">
-                          <a
-                            href={`/register?code=${encodeURIComponent(inv.invitation_code)}`}
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            <span>Open</span>
-                          </a>
-                        </Button>
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs text-[#64748B]">
-                      {new Date(inv.expires_at).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant={
-                          inv.status === "active"
-                            ? "success"
-                            : inv.status === "used"
-                              ? "info"
-                              : "neutral"
+            {/* Mobile Card Layout (Chunking & Law of Common Region — zero horizontal clipping) */}
+            <div className="divide-y divide-[#E5E7EB] md:hidden">
+              {invitations.map((inv) => (
+                <div key={inv.id} className="space-y-3 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="text-base font-bold text-[#111827]">
+                        {inv.homeowner_full_name}
+                      </p>
+                      <p className="text-xs font-semibold text-[#4B5563]">
+                        Building {inv.building_no} · Unit {inv.unit_no}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        inv.status === "active"
+                          ? "success"
+                          : inv.status === "used"
+                            ? "info"
+                            : "neutral"
+                      }
+                      className="shrink-0 capitalize"
+                    >
+                      {inv.status}
+                    </Badge>
+                  </div>
+
+                  <div className="flex items-center justify-between rounded-lg border border-[#D1D5DB] bg-[#F5F8F6] px-3 py-2">
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase tracking-wider text-[#6B7280]">
+                        Invitation Code
+                      </span>
+                      <span className="font-mono text-sm font-bold text-[#15803D]">
+                        {inv.invitation_code}
+                      </span>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        handleCopy(inv.invitation_code, "Invitation code")
+                      }
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      <span>Copy Code</span>
+                    </Button>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-[#4B5563]">
+                      Expires {new Date(inv.expires_at).toLocaleDateString()}
+                    </span>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          handleCopy(
+                            getRegistrationUrl(inv.invitation_code),
+                            "Registration link",
+                          )
                         }
-                        className="capitalize"
                       >
-                        {inv.status}
-                      </Badge>
-                    </TableCell>
+                        <Copy className="h-3.5 w-3.5" />
+                        <span>Copy Link</span>
+                      </Button>
+                      <Button asChild size="sm">
+                        <a
+                          href={`/register?code=${encodeURIComponent(inv.invitation_code)}`}
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          <ExternalLink className="h-3.5 w-3.5" />
+                          <span>Open</span>
+                        </a>
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table Layout */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Invitation Code</TableHead>
+                    <TableHead>Homeowner</TableHead>
+                    <TableHead>Property</TableHead>
+                    <TableHead>Registration Link</TableHead>
+                    <TableHead>Expires</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {invitations.map((inv) => (
+                    <TableRow key={inv.id}>
+                      <TableCell className="whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono font-bold text-[#15803D]">
+                            {inv.invitation_code}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleCopy(inv.invitation_code, "Invitation code")
+                            }
+                            title="Copy invitation code"
+                            aria-label={`Copy code ${inv.invitation_code}`}
+                            className="rounded p-1 text-[#4B5563] hover:bg-[#F5F8F6] hover:text-[#15803D]"
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-semibold text-[#111827]">
+                        {inv.homeowner_full_name}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        Building {inv.building_no} · Unit {inv.unit_no}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              handleCopy(
+                                getRegistrationUrl(inv.invitation_code),
+                                "Registration link",
+                              )
+                            }
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy Link</span>
+                          </Button>
+                          <Button asChild size="sm" variant="secondary">
+                            <a
+                              href={`/register?code=${encodeURIComponent(inv.invitation_code)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open</span>
+                            </a>
+                          </Button>
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs font-semibold text-[#4B5563]">
+                        {new Date(inv.expires_at).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge
+                          variant={
+                            inv.status === "active"
+                              ? "success"
+                              : inv.status === "used"
+                                ? "info"
+                                : "neutral"
+                          }
+                          className="capitalize"
+                        >
+                          {inv.status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
       ) : null}
