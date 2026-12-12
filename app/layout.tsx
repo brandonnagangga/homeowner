@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
+import { PwaInstallFab } from "@/components/pwa/pwa-install-fab";
 import "./globals.css";
 
 const inter = Inter({
@@ -8,10 +9,27 @@ const inter = Inter({
   display: "swap",
 });
 
+export const viewport: Viewport = {
+  themeColor: "#15803D",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+};
+
 export const metadata: Metadata = {
   title: "Resident Portal — Check-In and Check-Out Monitoring System",
   description:
-    "QR code resident and guest check-in and check-out monitoring system with location verification.",
+    "Mobile-first QR code resident and guest check-in and check-out monitoring system with distance monitoring.",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "Resident Portal",
+  },
+  icons: {
+    icon: "/icons/icon-192.png",
+    apple: "/icons/icon-192.png",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -26,6 +44,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         suppressHydrationWarning
       >
         {children}
+        <PwaInstallFab />
       </body>
     </html>
   );

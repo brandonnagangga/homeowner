@@ -3,6 +3,8 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Copy,
+  ExternalLink,
   KeyRound,
   Plus,
   UserCheck,
@@ -123,6 +125,24 @@ export function RegistrationsManager({
       await refresh();
     } finally {
       setCreatingInvite(false);
+    }
+  }
+
+  function getRegistrationUrl(code: string): string {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    return `${origin}/register?code=${encodeURIComponent(code)}`;
+  }
+
+  async function handleCopy(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback({ type: "success", text: `${label} copied to clipboard.` });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: `Unable to copy ${label.toLowerCase()}. Copy it manually.`,
+      });
     }
   }
 
@@ -257,6 +277,7 @@ export function RegistrationsManager({
                   <TableHead>Invitation Code</TableHead>
                   <TableHead>Homeowner</TableHead>
                   <TableHead>Property</TableHead>
+                  <TableHead>Registration Link</TableHead>
                   <TableHead>Expires</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
@@ -264,12 +285,55 @@ export function RegistrationsManager({
               <TableBody>
                 {invitations.map((inv) => (
                   <TableRow key={inv.id}>
-                    <TableCell className="font-mono font-semibold text-[#15803D]">
-                      {inv.invitation_code}
+                    <TableCell>
+                      <div className="flex items-center gap-1.5">
+                        <span className="font-mono font-semibold text-[#15803D]">
+                          {inv.invitation_code}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopy(inv.invitation_code, "Invitation code")
+                          }
+                          title="Copy invitation code"
+                          aria-label={`Copy code ${inv.invitation_code}`}
+                          className="rounded p-1 text-[#64748B] hover:bg-[#F5F8F6] hover:text-[#15803D]"
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
                     </TableCell>
                     <TableCell>{inv.homeowner_full_name}</TableCell>
                     <TableCell>
                       Building {inv.building_no} · Unit {inv.unit_no}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            handleCopy(
+                              getRegistrationUrl(inv.invitation_code),
+                              "Registration link",
+                            )
+                          }
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy Link</span>
+                        </Button>
+                        <Button asChild size="sm" variant="secondary">
+                          <a
+                            href={`/register?code=${encodeURIComponent(inv.invitation_code)}`}
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5" />
+                            <span>Open</span>
+                          </a>
+                        </Button>
+                      </div>
                     </TableCell>
                     <TableCell className="text-xs text-[#64748B]">
                       {new Date(inv.expires_at).toLocaleDateString()}

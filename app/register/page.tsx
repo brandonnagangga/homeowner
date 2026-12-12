@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
@@ -29,8 +30,10 @@ interface VerifiedInvite {
   unitNo: string;
 }
 
-export default function RegisterHomeownerPage() {
-  const [invitationCode, setInvitationCode] = React.useState("");
+function RegisterHomeownerContent() {
+  const searchParams = useSearchParams();
+  const initialCode = searchParams.get("code") ?? "";
+  const [invitationCode, setInvitationCode] = React.useState(initialCode);
   const [verifiedInvite, setVerifiedInvite] =
     React.useState<VerifiedInvite | null>(null);
   const [verifying, setVerifying] = React.useState(false);
@@ -271,5 +274,19 @@ export default function RegisterHomeownerPage() {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+export default function RegisterHomeownerPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#F5F8F6] text-sm text-[#64748B]">
+          Loading registration...
+        </div>
+      }
+    >
+      <RegisterHomeownerContent />
+    </React.Suspense>
   );
 }

@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PwaInstallButton } from "@/components/pwa/pwa-install-button";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { StaffRole } from "@/types";
@@ -277,8 +278,10 @@ export function AppShell({
             </div>
           </div>
 
-          {/* User Profile Menu */}
-          <div className="relative">
+          {/* PWA Install + User Profile Menu */}
+          <div className="flex items-center gap-2">
+            <PwaInstallButton />
+            <div className="relative">
             <button
               type="button"
               onClick={() => setProfileMenuOpen((prev) => !prev)}
@@ -337,6 +340,7 @@ export function AppShell({
                 </div>
               </div>
             ) : null}
+            </div>
           </div>
         </header>
 
@@ -381,8 +385,49 @@ export function AppShell({
           </div>
         ) : null}
 
-        {/* Page Body */}
-        <main className="flex-1 p-4 sm:p-6">{children}</main>
+        {/* Page Body (extra bottom padding on mobile for bottom nav bar) */}
+        <main className="flex-1 p-4 pb-24 sm:p-6 lg:pb-6">{children}</main>
+
+        {/* Mobile-First Bottom Navigation Bar */}
+        <nav
+          aria-label="Mobile quick navigation"
+          className="fixed inset-x-0 bottom-0 z-30 border-t border-[#E5E7EB] bg-white/95 backdrop-blur lg:hidden"
+        >
+          <div className="grid grid-cols-5 px-1 py-1.5">
+            {visibleNavItems.slice(0, 5).map((item) => {
+              const Icon = ICON_MAP[item.icon];
+              const effectivePath = pendingHref ?? pathname;
+              const isActive =
+                effectivePath === item.href ||
+                effectivePath.startsWith(`${item.href}/`);
+
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={() => {
+                    if (pathname !== item.href) {
+                      setPendingNav({
+                        targetHref: item.href,
+                        fromPath: pathname,
+                      });
+                    }
+                  }}
+                  className={cn(
+                    "flex min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg px-1 py-1 text-[11px] font-medium transition-colors",
+                    isActive
+                      ? "bg-[#DCFCE7] text-[#15803D]"
+                      : "text-[#64748B] hover:text-[#1F2937]",
+                  )}
+                  aria-current={isActive ? "page" : undefined}
+                >
+                  <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  <span className="truncate max-w-full">{item.label}</span>
+                </Link>
+              );
+            })}
+          </div>
+        </nav>
       </div>
     </div>
   );

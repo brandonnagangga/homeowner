@@ -1,0 +1,29 @@
+import type { MetadataRoute } from "next";
+
+export default function manifest(): MetadataRoute.Manifest {
+  return {
+    name: "Resident Portal — Check-In & Check-Out Monitoring",
+    short_name: "Resident Portal",
+    description:
+      "Mobile-first resident and guest check-in and check-out monitoring system with QR passes and distance monitoring.",
+    start_url: "/dashboard",
+    display: "standalone",
+    orientation: "portrait",
+    background_color: "#FFFFFF",
+    theme_color: "#15803D",
+    icons: [
+      {
+        src: "/icons/icon-192.png",
+        sizes: "192x192",
+        type: "image/png",
+        purpose: "any",
+      },
+      {
+        src: "/icons/icon-512.png",
+        sizes: "512x512",
+        type: "image/png",
+        purpose: "maskable",
+      },
+    ],
+  };
+}

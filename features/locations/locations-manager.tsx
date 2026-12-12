@@ -192,11 +192,11 @@ export function LocationsManager({
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
-            Allowed Locations
+            Reference Locations
           </h2>
           <p className="text-sm text-[#64748B]">
-            Configure authorized entrances and exits, set the allowed radius,
-            and display short-lived location QR challenges.
+            Configure reference entrances and exits, adjust the reference
+            radius, and monitor check-in distances.
           </p>
         </div>
 
@@ -267,10 +267,10 @@ export function LocationsManager({
       {showForm ? (
         <Card>
           <CardHeader>
-            <CardTitle>Configure Allowed Location</CardTitle>
+            <CardTitle>Configure Reference Location</CardTitle>
             <CardDescription>
-              Click anywhere on the map to set the entrance coordinates, or
-              enter coordinates manually. Default test radius is 50 meters.
+              Tap or click anywhere on the map to set the entrance coordinates,
+              or enter coordinates manually. Adjust the reference radius below.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
@@ -357,18 +357,36 @@ export function LocationsManager({
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="loc-radius" required>
-                  Allowed Radius (Meters)
-                </Label>
-                <Input
-                  id="loc-radius"
-                  type="number"
-                  min={5}
-                  max={5000}
-                  value={allowedRadiusMeters}
-                  onChange={(e) => setAllowedRadiusMeters(e.target.value)}
-                  required
-                />
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="loc-radius" required>
+                    Reference Radius (Meters)
+                  </Label>
+                  <span className="text-xs font-medium text-[#15803D]">
+                    {Number(allowedRadiusMeters) || 50} m
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <input
+                    type="range"
+                    min={10}
+                    max={1000}
+                    step={10}
+                    value={Math.min(1000, Math.max(10, Number(allowedRadiusMeters) || 50))}
+                    onChange={(e) => setAllowedRadiusMeters(e.target.value)}
+                    aria-label="Adjust reference radius slider"
+                    className="h-2 flex-1 accent-[#15803D]"
+                  />
+                  <Input
+                    id="loc-radius"
+                    type="number"
+                    min={5}
+                    max={5000}
+                    value={allowedRadiusMeters}
+                    onChange={(e) => setAllowedRadiusMeters(e.target.value)}
+                    className="w-24"
+                    required
+                  />
+                </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
