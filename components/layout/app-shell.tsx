@@ -26,7 +26,6 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { PwaInstallButton } from "@/components/pwa/pwa-install-button";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { StaffRole } from "@/types";
@@ -278,9 +277,8 @@ export function AppShell({
             </div>
           </div>
 
-          {/* PWA Install + User Profile Menu */}
+          {/* User Profile Menu */}
           <div className="flex items-center gap-2">
-            <PwaInstallButton />
             <div className="relative">
             <button
               type="button"

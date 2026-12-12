@@ -27,6 +27,12 @@ function getStandaloneSnapshot(): boolean {
   );
 }
 
+declare global {
+  interface Window {
+    __deferredPwaPrompt?: BeforeInstallPromptEvent | null;
+  }
+}
+
 export function PwaInstallFab() {
   const [deferredPrompt, setDeferredPrompt] =
     React.useState<BeforeInstallPromptEvent | null>(null);
@@ -44,17 +50,20 @@ export function PwaInstallFab() {
 
   React.useEffect(() => {
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/sw.js").catch(() => {
+      navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
         // Ignore service worker registration errors
       });
     }
 
     const handleBeforeInstallPrompt = (event: Event) => {
       event.preventDefault();
-      setDeferredPrompt(event as BeforeInstallPromptEvent);
+      const promptEvent = event as BeforeInstallPromptEvent;
+      window.__deferredPwaPrompt = promptEvent;
+      setDeferredPrompt(promptEvent);
     };
 
     const handleAppInstalled = () => {
+      window.__deferredPwaPrompt = null;
       setInstalledNow(true);
       setDeferredPrompt(null);
       setDialogOpen(false);
@@ -99,7 +108,12 @@ export function PwaInstallFab() {
         <Button
           type="button"
           size="sm"
-          onClick={() => setDialogOpen(true)}
+          onClick={() => {
+            if (window.__deferredPwaPrompt && !deferredPrompt) {
+              setDeferredPrompt(window.__deferredPwaPrompt);
+            }
+            setDialogOpen(true);
+          }}
           className="h-9 rounded-full bg-[#15803D] px-3.5 text-white hover:bg-[#166534]"
         >
           <Download className="h-4 w-4" aria-hidden="true" />

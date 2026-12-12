@@ -43,6 +43,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         className="min-h-full bg-white text-[#1F2937] font-sans"
         suppressHydrationWarning
       >
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "window.addEventListener('beforeinstallprompt',function(e){e.preventDefault();window.__deferredPwaPrompt=e;});",
+          }}
+        />
         {children}
         <PwaInstallFab />
       </body>
