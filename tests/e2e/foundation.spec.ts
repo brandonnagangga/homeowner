@@ -1,0 +1,61 @@
+import { expect, test } from "@playwright/test";
+
+test.describe("Resident Portal Auth, Invitation Registration, and Health", () => {
+  test("loads the login page with homeowner registration link", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+
+    await expect(page.getByRole("heading", { name: "Sign In" })).toBeVisible();
+    await expect(page.getByLabel("Email Address")).toBeVisible();
+    await expect(page.getByLabel("Password")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Create Homeowner Account" }),
+    ).toBeVisible();
+  });
+
+  test("loads the invitation-based homeowner registration page", async ({
+    page,
+  }) => {
+    await page.goto("/register");
+
+    await expect(
+      page.getByRole("heading", { name: "Create your account" }),
+    ).toBeVisible();
+    await expect(page.getByLabel("Invitation code")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Verify Invitation Code" }),
+    ).toBeVisible();
+  });
+
+  test("loads the forgot password page", async ({ page }) => {
+    await page.goto("/forgot-password");
+
+    await expect(
+      page.getByRole("heading", { name: "Reset Password" }),
+    ).toBeVisible();
+  });
+
+  test("returns JSON from the health endpoint", async ({ request }) => {
+    const response = await request.get("/api/health");
+    expect([200, 503]).toContain(response.status());
+
+    const payload = await response.json();
+    expect(payload).toHaveProperty("status");
+    expect(payload).toHaveProperty("timezone", "Asia/Manila");
+  });
+
+  test("renders register without horizontal overflow on mobile (360px)", async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await page.goto("/register");
+
+    const overflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    );
+    expect(overflow).toBe(false);
+  });
+});

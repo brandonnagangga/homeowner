@@ -1,0 +1,107 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it } from "vitest";
+import { hasPermission } from "@/lib/permissions";
+import { checkRateLimit, resetRateLimitStore } from "@/lib/rate-limit";
+import { loginSchema, recoverPasswordSchema } from "@/validations/auth";
+
+afterEach(() => {
+  resetRateLimitStore();
+});
+
+describe("RBAC permissions", () => {
+  it("grants administrators full management permissions", () => {
+    expect(hasPermission("admin", "properties:manage")).toBe(true);
+    expect(hasPermission("admin", "logs:delete_exported")).toBe(true);
+    expect(hasPermission("admin", "exports:manage")).toBe(true);
+    expect(hasPermission("admin", "staff:manage")).toBe(true);
+  });
+
+  it("restricts staff from admin-only actions", () => {
+    expect(hasPermission("staff", "guests:manage")).toBe(true);
+    expect(hasPermission("staff", "scanner:operate")).toBe(true);
+    expect(hasPermission("staff", "logbook:read")).toBe(true);
+    expect(hasPermission("staff", "logs:delete_exported")).toBe(false);
+    expect(hasPermission("staff", "exports:manage")).toBe(false);
+    expect(hasPermission("staff", "staff:manage")).toBe(false);
+    expect(hasPermission("staff", "settings:manage")).toBe(false);
+  });
+});
+
+describe("Login rate limiter", () => {
+  it("blocks requests after exceeding the configured limit", () => {
+    expect(checkRateLimit("login:test", 2, 60_000).allowed).toBe(true);
+    expect(checkRateLimit("login:test", 2, 60_000).allowed).toBe(true);
+    const blocked = checkRateLimit("login:test", 2, 60_000);
+    expect(blocked.allowed).toBe(false);
+    expect(blocked.retryAfterSeconds).toBeGreaterThan(0);
+  });
+});
+
+describe("Auth validation schemas", () => {
+  it("rejects invalid email or short passwords", () => {
+    expect(loginSchema.safeParse({ email: "not-an-email", password: "short" }).success).toBe(
+      false,
+    );
+    expect(
+      loginSchema.safeParse({
+        email: "admin@association.org",
+        password: "strongpassword123",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("validates password recovery email", () => {
+    expect(recoverPasswordSchema.safeParse({ email: "admin@association.org" }).success).toBe(
+      true,
+    );
+    expect(recoverPasswordSchema.safeParse({ email: "" }).success).toBe(false);
+  });
+});
+
+describe("Phase 2 SQL migrations", () => {
+  it("defines all required tables and partial unique constraints", () => {
+    const schemaSql = readFileSync(
+      path.join(process.cwd(), "supabase/migrations/202612120001_initial_schema.sql"),
+      "utf8",
+    );
+    const rlsSql = readFileSync(
+      path.join(process.cwd(), "supabase/migrations/202612120002_rls_policies.sql"),
+      "utf8",
+    );
+
+    const requiredTables = [
+      "profiles",
+      "buildings",
+      "units",
+      "homeowners",
+      "unit_owners",
+      "residents",
+      "emergency_contacts",
+      "resident_qr_codes",
+      "guests",
+      "guest_visits",
+      "guest_qr_codes",
+      "locations",
+      "resident_logs",
+      "guest_logs",
+      "historical_resident_logs",
+      "historical_guest_logs",
+      "export_batches",
+      "import_batches",
+      "daily_summaries",
+      "audit_logs",
+      "settings",
+    ];
+
+    for (const table of requiredTables) {
+      expect(schemaSql).toContain(`create table public.${table}`);
+      expect(rlsSql).toContain(`alter table public.${table} enable row level security`);
+    }
+
+    expect(schemaSql).toContain("uq_resident_qr_codes_one_active");
+    expect(schemaSql).toContain("uq_guest_qr_codes_one_active");
+    expect(schemaSql).toContain("uq_resident_logs_one_open");
+    expect(schemaSql).toContain("uq_guest_logs_one_open");
+  });
+});

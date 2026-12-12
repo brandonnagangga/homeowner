@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Resident and Guest Check-In and Check-Out Monitoring System
 
-## Getting Started
+## Overview
 
-First, run the development server:
+This web application replaces paper resident and guest logbooks. Administrators register residents before entry. Staff register guests and link each guest visit to a host resident. The system generates QR passes and verifies authorized locations during check-in and check-out.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
-```
+Residents and guests do not need accounts, passwords, or mobile applications. The system stores text and structured database records only. It does not store photographs or supporting documents.
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Technology Stack
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- Framework: Next.js (App Router)
+- Frontend: React and TypeScript
+- Database and Authentication: Supabase PostgreSQL and Supabase Auth
+- Styling: Tailwind CSS, shadcn/ui, and Lucide React
+- Testing: Vitest and Playwright
+- Hosting Target: Vercel
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Project Structure
 
-## Learn More
+- `app/`: Next.js App Router pages, layouts, and API route handlers
+- `components/`: Reusable UI primitives and shared components
+- `features/`: Feature-specific UI modules
+- `lib/`: Core utilities, environment helpers, and Supabase clients
+- `services/`: Server-side business logic and data services
+- `hooks/`: Reusable React hooks
+- `types/`: Shared TypeScript definitions
+- `validations/`: Zod validation schemas
+- `supabase/`: Database migrations and configuration
+- `tests/`: Vitest unit/integration tests and Playwright browser tests
+- `docs/`: System documentation and guides
 
-To learn more about Next.js, take a look at the following resources:
+## Quick Start
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. Install dependencies:
+   ```bash
+   npm install
+   ```
+2. Copy `.env.example` to `.env.local`.
+3. Add your Supabase project URL, anon key, and service role key to `.env.local`.
+4. Start the development server:
+   ```bash
+   npm run dev
+   ```
+5. Open `http://localhost:3000` in a browser.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Verification Commands
 
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- Run application tests: `npm run test`
+- Run type checking: `npm run typecheck`
+- Run lint checks: `npm run lint`
+- Run the production build: `npm run build`
+- Run browser tests: `npm run test:e2e`

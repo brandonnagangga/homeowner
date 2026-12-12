@@ -1,0 +1,509 @@
+import crypto from "node:crypto";
+import { isSetupPreviewAllowed, PREVIEW_HOMEOWNER_ID } from "@/lib/auth";
+import {
+  getPreviewStore,
+  type PreviewGuestLogRow,
+  type PreviewResidentLogRow,
+} from "@/lib/dev-preview-store";
+import { isSupabaseConfigured } from "@/lib/env";
+import {
+  evaluateReferenceDistance,
+  formatDistanceKm,
+  type LocationReading,
+} from "@/lib/geo";
+import {
+  registerGuestVisit,
+  type GuestQrCardData,
+  type GuestVisitListItem,
+} from "@/services/guest.service";
+import {
+  formatPersonFullName,
+  ServiceError,
+} from "@/services/property.service";
+import { createResident } from "@/services/resident.service";
+import type { ResidentRow } from "@/types/database";
+import type { RegisterGuestVisitInput } from "@/validations/guest";
+import type { CreateResidentInput } from "@/validations/resident";
+
+export interface HomeownerPortalContext {
+  homeownerId: string;
+  homeownerName: string;
+  primaryResidentId: string | null;
+  buildingNo: string;
+  unitNo: string;
+  units: Array<{
+    unitId: string;
+    buildingNo: string;
+    unitNo: string;
+  }>;
+  referenceLocation: {
+    id: string;
+    name: string;
+    latitude: number;
+    longitude: number;
+  } | null;
+  currentEntryStatus: "checked_in" | "checked_out";
+  openCheckInAt: string | null;
+  lastDistanceLabel: string;
+  residents: Array<ResidentRow & { fullName: string; buildingNo: string; unitNo: string }>;
+  guestVisits: GuestVisitListItem[];
+  residentLogs: PreviewResidentLogRow[];
+  guestLogs: PreviewGuestLogRow[];
+}
+
+function isPreviewModeActive(): boolean {
+  return !isSupabaseConfigured() && isSetupPreviewAllowed();
+}
+
+export function ensurePreviewHomeownerSeed(): void {
+  if (!isPreviewModeActive()) return;
+  const store = getPreviewStore();
+
+  const hasPreviewHomeowner = store.homeowners.some(
+    (h) => h.id === PREVIEW_HOMEOWNER_ID,
+  );
+  if (hasPreviewHomeowner) return;
+
+  const now = new Date().toISOString();
+  let b1 = store.buildings.find((b) => b.building_no === "1");
+  if (!b1) {
+    store.sequences.building += 1;
+    b1 = {
+      id: crypto.randomUUID(),
+      building_code: `BLDG-${String(store.sequences.building).padStart(4, "0")}`,
+      building_no: "1",
+      building_name: "Main Building",
+      description: "Primary residential building",
+      status: "active",
+      created_at: now,
+      updated_at: now,
+    };
+    store.buildings.push(b1);
+  }
+
+  let u204 = store.units.find(
+    (u) => u.building_id === b1.id && u.unit_no === "204",
+  );
+  if (!u204) {
+    store.sequences.unit += 1;
+    u204 = {
+      id: crypto.randomUUID(),
+      unit_code: `UNIT-${String(store.sequences.unit).padStart(4, "0")}`,
+      building_id: b1.id,
+      unit_no: "204",
+      status: "active",
+      created_at: now,
+      updated_at: now,
+    };
+    store.units.push(u204);
+  }
+
+  store.sequences.homeowner += 1;
+  store.homeowners.push({
+    id: PREVIEW_HOMEOWNER_ID,
+    homeowner_code: `OWN-${String(store.sequences.homeowner).padStart(4, "0")}`,
+    last_name: "Dela Cruz",
+    first_name: "Juan",
+    middle_name: null,
+    suffix: null,
+    mobile_number: "09171234567",
+    email: "homeowner.preview@local.test",
+    status: "active",
+    created_at: now,
+    updated_at: now,
+  });
+
+  store.unitOwners.push({
+    id: crypto.randomUUID(),
+    unit_id: u204.id,
+    homeowner_id: PREVIEW_HOMEOWNER_ID,
+    ownership_start_date: now.slice(0, 10),
+    ownership_end_date: null,
+    is_current: true,
+    created_at: now,
+    updated_at: now,
+  });
+
+  store.sequences.resident += 1;
+  const primaryResidentId = crypto.randomUUID();
+  store.residents.push({
+    id: primaryResidentId,
+    resident_code: `RES-${String(store.sequences.resident).padStart(4, "0")}`,
+    unit_id: u204.id,
+    homeowner_id: PREVIEW_HOMEOWNER_ID,
+    relationship_to_owner: "Owner",
+    last_name: "Dela Cruz",
+    first_name: "Juan",
+    middle_name: null,
+    suffix: null,
+    date_of_birth: null,
+    gender: "Male",
+    civil_status: "Married",
+    mobile_number: "09171234567",
+    email: "homeowner.preview@local.test",
+    company_name: null,
+    position: null,
+    work_address: null,
+    date_accomplished: now.slice(0, 10),
+    status: "active",
+    registered_by: null,
+    created_at: now,
+    updated_at: now,
+  });
+
+  if (store.locations.length === 0) {
+    store.sequences.location += 1;
+    store.locations.push({
+      id: crypto.randomUUID(),
+      location_code: `LOC-${String(store.sequences.location).padStart(4, "0")}`,
+      name: "Main Building Entrance",
+      description: "Primary reference location for distance monitoring",
+      latitude: 14.5995,
+      longitude: 120.9842,
+      allowed_radius_meters: 50,
+      allowed_transaction_type: "both",
+      status: "active",
+      created_at: now,
+      updated_at: now,
+    });
+  }
+}
+
+export async function getHomeownerPortalContext(
+  homeownerId: string,
+): Promise<HomeownerPortalContext> {
+  if (homeownerId === PREVIEW_HOMEOWNER_ID) {
+    ensurePreviewHomeownerSeed();
+  }
+
+  const store = getPreviewStore();
+  const homeowner = store.homeowners.find((h) => h.id === homeownerId);
+  const ownedLinks = store.unitOwners.filter(
+    (uo) => uo.homeowner_id === homeownerId && uo.is_current,
+  );
+  const ownedUnits = ownedLinks
+    .map((link) => {
+      const unit = store.units.find((u) => u.id === link.unit_id);
+      if (!unit) return null;
+      const b = store.buildings.find((bld) => bld.id === unit.building_id);
+      return {
+        unitId: unit.id,
+        buildingNo: b?.building_no ?? "—",
+        unitNo: unit.unit_no,
+      };
+    })
+    .filter((u): u is NonNullable<typeof u> => u !== null);
+
+  const residents = store.residents
+    .filter((r) => r.homeowner_id === homeownerId)
+    .map((r) => {
+      const u = store.units.find((unit) => unit.id === r.unit_id);
+      const b = u
+        ? store.buildings.find((bld) => bld.id === u.building_id)
+        : undefined;
+      return {
+        ...r,
+        fullName: formatPersonFullName(r),
+        buildingNo: b?.building_no ?? "—",
+        unitNo: u?.unit_no ?? "—",
+      };
+    });
+
+  const residentIds = new Set(residents.map((r) => r.id));
+  const primaryResident = residents[0] ?? null;
+
+  const residentLogs = store.residentLogs.filter((l) =>
+    residentIds.has(l.resident_id),
+  );
+  const guestLogs = store.guestLogs.filter((l) =>
+    residentIds.has(l.host_resident_id),
+  );
+
+  const guestVisits: GuestVisitListItem[] = store.guestVisits
+    .filter((v) => residentIds.has(v.host_resident_id))
+    .map((v) => {
+      const g = store.guests.find((guest) => guest.id === v.guest_id);
+      const qr = store.guestQrCodes.find((q) => q.guest_visit_id === v.id);
+      return {
+        id: v.id,
+        visitCode: v.visit_code,
+        guestId: v.guest_id,
+        guestCode: g?.guest_code ?? "—",
+        guestName: g ? formatPersonFullName(g) : "Guest",
+        guestMobile: g?.mobile_number ?? null,
+        hostResidentId: v.host_resident_id,
+        hostResidentName: v.snapshot_host_name,
+        buildingNo: v.snapshot_building_no,
+        unitNo: v.snapshot_unit_no,
+        purposeOfVisit: v.purpose_of_visit,
+        expectedVisitDate: v.expected_visit_date,
+        validFrom: v.valid_from,
+        validUntil: v.valid_until,
+        visitStatus: v.visit_status,
+        qrTokenPreview: qr?.raw_token_preview,
+      };
+    })
+    .sort((a, b) => b.validFrom.localeCompare(a.validFrom));
+
+  const openLog = primaryResident
+    ? residentLogs.find(
+        (l) =>
+          l.resident_id === primaryResident.id &&
+          l.entry_status === "checked_in" &&
+          l.check_out_at === null,
+      )
+    : undefined;
+
+  const activeLocation = store.locations.find((l) => l.status === "active");
+  const latestLog = residentLogs[0];
+  const lastDistance =
+    latestLog?.entry_status === "checked_out"
+      ? latestLog.check_out_distance_km
+      : latestLog?.check_in_distance_km;
+
+  return {
+    homeownerId,
+    homeownerName: homeowner ? formatPersonFullName(homeowner) : "Homeowner",
+    primaryResidentId: primaryResident?.id ?? null,
+    buildingNo: ownedUnits[0]?.buildingNo ?? primaryResident?.buildingNo ?? "—",
+    unitNo: ownedUnits[0]?.unitNo ?? primaryResident?.unitNo ?? "—",
+    units: ownedUnits,
+    referenceLocation: activeLocation
+      ? {
+          id: activeLocation.id,
+          name: activeLocation.name,
+          latitude: activeLocation.latitude,
+          longitude: activeLocation.longitude,
+        }
+      : null,
+    currentEntryStatus: openLog ? "checked_in" : "checked_out",
+    openCheckInAt: openLog?.check_in_at ?? null,
+    lastDistanceLabel: formatDistanceKm(lastDistance),
+    residents,
+    guestVisits,
+    residentLogs,
+    guestLogs,
+  };
+}
+
+export async function processHomeownerSelfCheckInOut(params: {
+  homeownerId: string;
+  action: "check_in" | "check_out";
+  coordinates?: LocationReading | null;
+  actorEmail: string;
+}): Promise<{
+  message: string;
+  action: "check_in" | "check_out";
+  distanceKm: number | null;
+  formattedDistance: string;
+  locationAvailability: "available" | "unavailable";
+  referenceLocationName: string;
+  recordedAt: string;
+}> {
+  const { homeownerId, action, coordinates, actorEmail } = params;
+  if (homeownerId === PREVIEW_HOMEOWNER_ID) {
+    ensurePreviewHomeownerSeed();
+  }
+
+  const store = getPreviewStore();
+  const primaryResident = store.residents.find(
+    (r) => r.homeowner_id === homeownerId && r.status === "active",
+  );
+  if (!primaryResident) {
+    throw new ServiceError(
+      "Complete your resident information under My Residents before checking in.",
+      400,
+    );
+  }
+
+  const unit = store.units.find((u) => u.id === primaryResident.unit_id);
+  const building = unit
+    ? store.buildings.find((b) => b.id === unit.building_id)
+    : undefined;
+  const referenceLoc = store.locations.find((l) => l.status === "active") ?? null;
+  const refName = referenceLoc?.name ?? "No reference location configured";
+
+  // Non-restrictive Haversine distance monitoring: NEVER rejects by distance!
+  const geo = evaluateReferenceDistance(
+    coordinates,
+    referenceLoc
+      ? { latitude: referenceLoc.latitude, longitude: referenceLoc.longitude }
+      : null,
+  );
+
+  const now = new Date();
+  const nowIso = now.toISOString();
+  const todayDate = nowIso.slice(0, 10);
+
+  const openLog = store.residentLogs.find(
+    (l) =>
+      l.resident_id === primaryResident.id &&
+      l.entry_status === "checked_in" &&
+      l.check_out_at === null,
+  );
+
+  if (action === "check_in") {
+    if (openLog) {
+      throw new ServiceError("You have already checked in.", 409);
+    }
+
+    store.residentLogs.unshift({
+      id: crypto.randomUUID(),
+      resident_id: primaryResident.id,
+      unit_id: primaryResident.unit_id,
+      snapshot_resident_code: primaryResident.resident_code,
+      snapshot_resident_name: formatPersonFullName(primaryResident),
+      snapshot_building_no: building?.building_no ?? "—",
+      snapshot_unit_no: unit?.unit_no ?? "—",
+      check_in_at: nowIso,
+      check_in_location_id: referenceLoc?.id ?? null,
+      snapshot_check_in_location: refName,
+      check_in_latitude: geo.latitude,
+      check_in_longitude: geo.longitude,
+      check_in_distance_km: geo.distanceKm,
+      check_in_accuracy_meters: geo.accuracyMeters,
+      check_in_location_availability: geo.availability,
+      check_out_at: null,
+      check_out_location_id: null,
+      snapshot_check_out_location: null,
+      check_out_latitude: null,
+      check_out_longitude: null,
+      check_out_distance_km: null,
+      check_out_accuracy_meters: null,
+      check_out_location_availability: null,
+      snapshot_reference_location: refName,
+      duration_minutes: null,
+      entry_status: "checked_in",
+      verification_method: "self_service_homeowner",
+      location_verification_status:
+        geo.availability === "available" ? "verified" : "not_applicable",
+      processed_by: actorEmail,
+      manual_reason: null,
+      correction_history: [],
+      record_version: 1,
+      exported_batch_id: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    });
+
+    let summary = store.dailySummaries.find((s) => s.summary_date === todayDate);
+    if (!summary) {
+      summary = {
+        summary_date: todayDate,
+        resident_check_in_count: 0,
+        resident_check_out_count: 0,
+        guest_check_in_count: 0,
+        guest_check_out_count: 0,
+      };
+      store.dailySummaries.push(summary);
+    }
+    summary.resident_check_in_count += 1;
+
+    return {
+      message: "Check-in successful.",
+      action: "check_in",
+      distanceKm: geo.distanceKm,
+      formattedDistance: geo.formattedDistance,
+      locationAvailability: geo.availability,
+      referenceLocationName: refName,
+      recordedAt: nowIso,
+    };
+  }
+
+  // Check-Out
+  if (!openLog) {
+    throw new ServiceError("You must check in first.", 409);
+  }
+
+  const durationMinutes = Math.max(
+    0,
+    Math.round(
+      (now.getTime() - new Date(openLog.check_in_at).getTime()) / 60000,
+    ),
+  );
+  openLog.check_out_at = nowIso;
+  openLog.check_out_location_id = referenceLoc?.id ?? null;
+  openLog.snapshot_check_out_location = refName;
+  openLog.check_out_latitude = geo.latitude;
+  openLog.check_out_longitude = geo.longitude;
+  openLog.check_out_distance_km = geo.distanceKm;
+  openLog.check_out_accuracy_meters = geo.accuracyMeters;
+  openLog.check_out_location_availability = geo.availability;
+  openLog.duration_minutes = durationMinutes;
+  openLog.entry_status = "checked_out";
+  openLog.updated_at = nowIso;
+
+  let summary = store.dailySummaries.find((s) => s.summary_date === todayDate);
+  if (!summary) {
+    summary = {
+      summary_date: todayDate,
+      resident_check_in_count: 0,
+      resident_check_out_count: 0,
+      guest_check_in_count: 0,
+      guest_check_out_count: 0,
+    };
+    store.dailySummaries.push(summary);
+  }
+  summary.resident_check_out_count += 1;
+
+  return {
+    message: "Check-out successful.",
+    action: "check_out",
+    distanceKm: geo.distanceKm,
+    formattedDistance: geo.formattedDistance,
+    locationAvailability: geo.availability,
+    referenceLocationName: refName,
+    recordedAt: nowIso,
+  };
+}
+
+export async function createHomeownerHouseholdResident(params: {
+  homeownerId: string;
+  input: Omit<CreateResidentInput, "homeownerId">;
+  actorEmail: string;
+}): Promise<ResidentRow> {
+  const { homeownerId, input, actorEmail } = params;
+  const store = getPreviewStore();
+
+  // Strict ownership check: homeowner can only register residents under their own unit!
+  const ownsUnit = store.unitOwners.some(
+    (uo) =>
+      uo.homeowner_id === homeownerId &&
+      uo.unit_id === input.unitId &&
+      uo.is_current,
+  );
+  if (!ownsUnit) {
+    throw new ServiceError(
+      "Access not allowed. You can only register residents under your own assigned unit.",
+      403,
+    );
+  }
+
+  const result = await createResident(
+    { ...input, homeownerId },
+    actorEmail,
+  );
+  return result.resident;
+}
+
+export async function registerHomeownerGuestVisit(params: {
+  homeownerId: string;
+  input: RegisterGuestVisitInput;
+  actorEmail: string;
+}): Promise<{ visit: GuestVisitListItem; qrCard: GuestQrCardData }> {
+  const { homeownerId, input, actorEmail } = params;
+  const store = getPreviewStore();
+
+  // Strict ownership check: host resident MUST belong to this homeowner!
+  const resident = store.residents.find(
+    (r) => r.id === input.hostResidentId && r.homeowner_id === homeownerId,
+  );
+  if (!resident) {
+    throw new ServiceError(
+      "Access not allowed. You cannot register guests under an unrelated property.",
+      403,
+    );
+  }
+
+  return registerGuestVisit(input, actorEmail);
+}

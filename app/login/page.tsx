@@ -1,0 +1,154 @@
+"use client";
+
+import * as React from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { AlertCircle, Building2, Lock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+
+export default function LoginPage() {
+  const router = useRouter();
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
+  const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
+  const [submitting, setSubmitting] = React.useState(false);
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setErrorMessage(null);
+    setSubmitting(true);
+
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password }),
+      });
+
+      const payload = (await response.json()) as {
+        ok?: boolean;
+        error?: string;
+        user?: { role?: string };
+      };
+
+      if (!response.ok || !payload.ok) {
+        setErrorMessage(payload.error ?? "Unable to sign in. Check your login details.");
+        return;
+      }
+
+      router.push(
+        payload.user?.role === "homeowner" ? "/homeowner/dashboard" : "/dashboard",
+      );
+      router.refresh();
+    } catch {
+      setErrorMessage("Network error. Try again.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center bg-[#F5F8F6] px-4 py-10">
+      <div className="mb-6 flex items-center gap-3">
+        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#15803D] text-white">
+          <Building2 className="h-6 w-6" aria-hidden="true" />
+        </div>
+        <div>
+          <p className="text-lg font-semibold leading-tight text-[#1F2937]">
+            Resident Portal
+          </p>
+          <p className="text-xs text-[#64748B]">
+            Check-In and Check-Out Monitoring System
+          </p>
+        </div>
+      </div>
+
+      <Card className="w-full max-w-md">
+        <CardHeader>
+          <CardTitle className="text-xl">Sign In</CardTitle>
+          <CardDescription>
+            Sign in with your administrator, staff, or approved homeowner
+            account. Guests do not need accounts.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {errorMessage ? (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEE2E2]/60 p-3 text-sm text-[#DC2626]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+            ) : null}
+
+            <div className="space-y-1.5">
+              <Label htmlFor="email" required>
+                Email Address
+              </Label>
+              <Input
+                id="email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                placeholder="admin@association.org"
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password" required>
+                  Password
+                </Label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-medium text-[#15803D] hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
+              <Input
+                id="password"
+                name="password"
+                type="password"
+                autoComplete="current-password"
+                placeholder="Enter your password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                required
+              />
+            </div>
+
+            <Button type="submit" className="w-full" disabled={submitting}>
+              <Lock className="h-4 w-4" aria-hidden="true" />
+              <span>{submitting ? "Signing In..." : "Sign In"}</span>
+            </Button>
+
+            <div className="border-t border-[#E5E7EB] pt-3 text-center text-xs text-[#64748B]">
+              New homeowner?{" "}
+              <Link
+                href="/register"
+                className="font-medium text-[#15803D] hover:underline"
+              >
+                Create Homeowner Account
+              </Link>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+    </div>
+  );
+}

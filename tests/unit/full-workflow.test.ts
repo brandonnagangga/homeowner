@@ -1,0 +1,353 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { PREVIEW_HOMEOWNER_ID } from "@/lib/auth";
+import { resetPreviewStore } from "@/lib/dev-preview-store";
+import {
+  calculateHaversineDistanceKm,
+  evaluateReferenceDistance,
+  formatDistanceKm,
+} from "@/lib/geo";
+import { processCheckInOrOut } from "@/services/checkin.service";
+import { registerGuestVisit } from "@/services/guest.service";
+import {
+  createHomeownerHouseholdResident,
+  ensurePreviewHomeownerSeed,
+  processHomeownerSelfCheckInOut,
+  registerHomeownerGuestVisit,
+} from "@/services/homeowner-portal.service";
+import {
+  consumeInvitationCode,
+  createHomeownerInvitation,
+  verifyInvitationCode,
+} from "@/services/invitation.service";
+import { createLocation, updateLocation } from "@/services/location.service";
+import {
+  deleteExportedBatchLogs,
+  generateWeeklyExcelExport,
+  getLogbookOverview,
+  importHistoricalExcelWorkbook,
+} from "@/services/logbook.service";
+import {
+  assignUnitOwner,
+  createBuilding,
+  createHomeowner,
+  createUnit,
+} from "@/services/property.service";
+import {
+  registerHomeownerAccount,
+  reviewHomeownerRegistration,
+} from "@/services/registration.service";
+import {
+  createResident,
+  replaceResidentQrPass,
+} from "@/services/resident.service";
+
+beforeEach(() => {
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL;
+  delete process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
+  resetPreviewStore();
+});
+
+describe("Non-restrictive Haversine distance monitoring (km)", () => {
+  it("calculates km distance near and far, and records null when unavailable", () => {
+    const ref = { latitude: 14.5995, longitude: 120.9842 };
+
+    expect(calculateHaversineDistanceKm(ref, ref)).toBe(0);
+    expect(formatDistanceKm(2.4)).toBe("2.40 km");
+    expect(formatDistanceKm(null)).toBe("Location unavailable");
+
+    // Near reference location
+    const near = evaluateReferenceDistance(
+      { latitude: 14.5996, longitude: 120.9842, accuracyMeters: 12 },
+      ref,
+    );
+    expect(near.availability).toBe("available");
+    expect(near.distanceKm).not.toBeNull();
+    expect(near.distanceKm!).toBeLessThan(0.1);
+
+    // Far from reference location (still allowed!)
+    const far = evaluateReferenceDistance(
+      { latitude: 14.621, longitude: 120.9842, accuracyMeters: 18 },
+      ref,
+    );
+    expect(far.availability).toBe("available");
+    expect(far.distanceKm!).toBeGreaterThan(2.0);
+    expect(far.formattedDistance).toMatch(/^\d+\.\d{2} km$/);
+
+    // Unavailable location (no false distance!)
+    const unavailable = evaluateReferenceDistance(null, ref);
+    expect(unavailable.availability).toBe("unavailable");
+    expect(unavailable.distanceKm).toBeNull();
+    expect(unavailable.formattedDistance).toBe("Location unavailable");
+  });
+});
+
+describe("Invitation-based homeowner registration and admin approval", () => {
+  it("enforces single-use invitation codes and administrator approval", async () => {
+    const b1 = await createBuilding({ buildingNo: "1" });
+    const u1 = await createUnit({ buildingId: b1.id, unitNo: "305" });
+
+    const invite = await createHomeownerInvitation({
+      firstName: "Maria",
+      lastName: "Santos",
+      buildingNo: "1",
+      unitNo: "305",
+      unitId: u1.id,
+      actorEmail: "admin@local.test",
+    });
+
+    const verified = await verifyInvitationCode(invite.invitation_code);
+    expect(verified.homeownerFullName).toBe("Maria Santos");
+    expect(verified.buildingNo).toBe("1");
+    expect(verified.unitNo).toBe("305");
+
+    const reg = await registerHomeownerAccount({
+      invitationCode: invite.invitation_code,
+      firstName: "Maria",
+      lastName: "Santos",
+      email: "maria@example.com",
+      requestedBuildingNo: "1",
+      requestedUnitNo: "305",
+      password: "securepassword123",
+      confirmPassword: "securepassword123",
+    });
+    expect(reg.approvalStatus).toBe("pending");
+
+    await consumeInvitationCode(invite.invitation_code, "maria@example.com");
+
+    // Reusing the same invitation code must fail
+    await expect(verifyInvitationCode(invite.invitation_code)).rejects.toThrow(
+      "This invitation code has already been used.",
+    );
+
+    // Admin approves registration
+    const approved = await reviewHomeownerRegistration(
+      reg.id,
+      { action: "approve", unitId: u1.id },
+      "admin@local.test",
+    );
+    expect(approved.approval_status).toBe("approved");
+  });
+});
+
+describe("Homeowner self-service check-in/out, ownership isolation, and distance preservation", () => {
+  it("allows check-in/out near, far, and without location; blocks cross-homeowner access; preserves historical km distances", async () => {
+    ensurePreviewHomeownerSeed();
+
+    // Check-in far away (2+ km) -> ALLOWED
+    const farIn = await processHomeownerSelfCheckInOut({
+      homeownerId: PREVIEW_HOMEOWNER_ID,
+      action: "check_in",
+      coordinates: { latitude: 14.621, longitude: 120.9842, accuracyMeters: 15 },
+      actorEmail: "homeowner.preview@local.test",
+    });
+    expect(farIn.message).toBe("Check-in successful.");
+    expect(farIn.distanceKm!).toBeGreaterThan(2.0);
+    const recordedCheckInKm = farIn.distanceKm!;
+
+    // Duplicate check-in must be prevented
+    await expect(
+      processHomeownerSelfCheckInOut({
+        homeownerId: PREVIEW_HOMEOWNER_ID,
+        action: "check_in",
+        coordinates: null,
+        actorEmail: "homeowner.preview@local.test",
+      }),
+    ).rejects.toThrow("You have already checked in.");
+
+    // Check-out with location unavailable -> ALLOWED, records null distance
+    const unavailableOut = await processHomeownerSelfCheckInOut({
+      homeownerId: PREVIEW_HOMEOWNER_ID,
+      action: "check_out",
+      coordinates: null,
+      actorEmail: "homeowner.preview@local.test",
+    });
+    expect(unavailableOut.message).toBe("Check-out successful.");
+    expect(unavailableOut.locationAvailability).toBe("unavailable");
+    expect(unavailableOut.distanceKm).toBeNull();
+
+    // Ownership isolation: another homeowner's unit cannot be accessed
+    const otherBldg = await createBuilding({ buildingNo: "9" });
+    const otherUnit = await createUnit({
+      buildingId: otherBldg.id,
+      unitNo: "999",
+    });
+    const otherOwner = await createHomeowner({
+      firstName: "Other",
+      lastName: "Owner",
+    });
+    await assignUnitOwner({
+      unitId: otherUnit.id,
+      homeownerId: otherOwner.id,
+    });
+    const { resident: otherResident } = await createResident(
+      {
+        relationshipToOwner: "Owner",
+        firstName: "Other",
+        lastName: "Owner",
+        emergencyFirstName: "Ref",
+        emergencyLastName: "Contact",
+        emergencyContactNumber: "09179999999",
+        emergencyRelationship: "Sibling",
+        unitId: otherUnit.id,
+        homeownerId: otherOwner.id,
+      },
+      "admin@local.test",
+    );
+
+    await expect(
+      createHomeownerHouseholdResident({
+        homeownerId: PREVIEW_HOMEOWNER_ID,
+        input: {
+          unitId: otherUnit.id,
+          relationshipToOwner: "Spouse",
+          firstName: "Unauthorized",
+          lastName: "Member",
+          emergencyFirstName: "Test",
+          emergencyLastName: "Contact",
+          emergencyContactNumber: "09170000000",
+          emergencyRelationship: "Spouse",
+        },
+        actorEmail: "homeowner.preview@local.test",
+      }),
+    ).rejects.toThrow("Access not allowed.");
+
+    await expect(
+      registerHomeownerGuestVisit({
+        homeownerId: PREVIEW_HOMEOWNER_ID,
+        input: {
+          firstName: "Blocked",
+          lastName: "Guest",
+          hostResidentId: otherResident.id,
+          purposeOfVisit: "Personal Visit",
+          expectedVisitDate: new Date().toISOString().slice(0, 10),
+          validityHours: 6,
+        },
+        actorEmail: "homeowner.preview@local.test",
+      }),
+    ).rejects.toThrow("Access not allowed.");
+
+    // Weekly Excel Export -> Safe Deletion -> Change Reference Location -> Historical Import
+    const today = new Date().toISOString().slice(0, 10);
+    const exp = await generateWeeklyExcelExport({
+      startDate: today,
+      endDate: today,
+      scope: "both",
+      actorEmail: "admin@local.test",
+    });
+    expect(exp.residentCount).toBe(1);
+
+    const del = await deleteExportedBatchLogs(exp.batchId, "admin@local.test");
+    expect(del.deletedCount).toBe(1);
+
+    // Move the reference location far away to prove historical distance is NOT recalculated
+    const newLoc = await createLocation(
+      {
+        name: "Moved Gate",
+        latitude: 15.0,
+        longitude: 121.5,
+        allowedRadiusMeters: 50,
+        allowedTransactionType: "both",
+      },
+      "admin@local.test",
+    );
+    await updateLocation(newLoc.id, { name: "Moved Gate 2" }, "admin@local.test");
+
+    const imp = await importHistoricalExcelWorkbook({
+      fileName: exp.fileName,
+      buffer: exp.buffer,
+      actorEmail: "admin@local.test",
+    });
+    expect(imp.importedCount).toBe(1);
+
+    const overview = await getLogbookOverview();
+    expect(overview.historicalResidentLogs).toHaveLength(1);
+    expect(overview.historicalResidentLogs[0].check_in_distance_km).toBeCloseTo(
+      recordedCheckInKm,
+      4,
+    );
+    expect(overview.historicalResidentLogs[0].check_out_distance_km).toBeNull();
+    expect(
+      overview.historicalResidentLogs[0].check_out_location_availability,
+    ).toBe("unavailable");
+  });
+
+  it("supports admin QR replacement, revocation, and guest QR check-in/out", async () => {
+    const b1 = await createBuilding({ buildingNo: "2" });
+    const u1 = await createUnit({ buildingId: b1.id, unitNo: "101" });
+    const owner = await createHomeowner({ firstName: "Ana", lastName: "Cruz" });
+    await assignUnitOwner({ unitId: u1.id, homeownerId: owner.id });
+
+    const { resident, qrToken: oldQr } = await createResident(
+      {
+        relationshipToOwner: "Owner",
+        firstName: "Ana",
+        lastName: "Cruz",
+        emergencyFirstName: "Ben",
+        emergencyLastName: "Cruz",
+        emergencyContactNumber: "09171112222",
+        emergencyRelationship: "Brother",
+        unitId: u1.id,
+        homeownerId: owner.id,
+      },
+      "admin@local.test",
+    );
+
+    const loc = await createLocation(
+      {
+        name: "North Gate",
+        latitude: 14.5995,
+        longitude: 120.9842,
+        allowedRadiusMeters: 50,
+        allowedTransactionType: "both",
+      },
+      "admin@local.test",
+    );
+
+    await replaceResidentQrPass(resident.id, "Lost card", "admin@local.test");
+    await expect(
+      processCheckInOrOut(
+        {
+          action: "check_in",
+          locationId: loc.id,
+          mode: "staff_scanner_qr",
+          qrToken: oldQr,
+        },
+        "staff@local.test",
+      ),
+    ).rejects.toThrow("This QR pass is invalid.");
+
+    const { qrCard: guestQr } = await registerGuestVisit(
+      {
+        firstName: "Carlo",
+        lastName: "Reyes",
+        hostResidentId: resident.id,
+        purposeOfVisit: "Delivery",
+        expectedVisitDate: new Date().toISOString().slice(0, 10),
+        validityHours: 8,
+      },
+      "staff@local.test",
+    );
+
+    const gIn = await processCheckInOrOut(
+      {
+        action: "check_in",
+        locationId: loc.id,
+        mode: "staff_scanner_qr",
+        qrToken: guestQr.rawToken,
+      },
+      "staff@local.test",
+    );
+    expect(gIn.message).toBe("Check-in successful.");
+
+    const gOut = await processCheckInOrOut(
+      {
+        action: "check_out",
+        locationId: loc.id,
+        mode: "staff_scanner_qr",
+        qrToken: guestQr.rawToken,
+      },
+      "staff@local.test",
+    );
+    expect(gOut.message).toBe("Check-out successful.");
+  });
+});
