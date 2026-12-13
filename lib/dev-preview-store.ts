@@ -327,6 +327,29 @@ export interface PreviewHomeownerInvitationRow {
   created_at: string;
 }
 
+export interface PreviewHomeownerVehicleRow {
+  id: string;
+  homeowner_id: string;
+  unit_id: string | null;
+  vehicle_type: "Car" | "Motorcycle" | "SUV / Van" | "Bicycle / E-Bike" | "Other";
+  plate_number: string;
+  make_model: string | null;
+  color: string | null;
+  created_at: string;
+}
+
+export interface PreviewHomeownerPetRow {
+  id: string;
+  homeowner_id: string;
+  unit_id: string | null;
+  pet_name: string;
+  pet_type: "Dog" | "Cat" | "Bird" | "Other";
+  breed: string | null;
+  color: string | null;
+  notes: string | null;
+  created_at: string;
+}
+
 export interface PreviewHomeownerRegistrationRow {
   id: string;
   email: string;
@@ -365,6 +388,8 @@ interface PreviewStoreState {
   staffAccounts: PreviewStaffAccountRow[];
   homeownerRegistrations: PreviewHomeownerRegistrationRow[];
   homeownerInvitations: PreviewHomeownerInvitationRow[];
+  homeownerVehicles: PreviewHomeownerVehicleRow[];
+  homeownerPets: PreviewHomeownerPetRow[];
   settings: Record<string, string | number>;
   sequences: {
     building: number;
@@ -383,7 +408,7 @@ const globalForPreview = globalThis as unknown as {
   __residentPortalPreviewStore?: PreviewStoreState;
 };
 
-const PREVIEW_STORE_VERSION = 4;
+const PREVIEW_STORE_VERSION = 5;
 
 export function getPreviewStore(): PreviewStoreState {
   const existing = globalForPreview.__residentPortalPreviewStore;
@@ -421,6 +446,8 @@ export function getPreviewStore(): PreviewStoreState {
       ],
       homeownerRegistrations: existing?.homeownerRegistrations ?? [],
       homeownerInvitations: existing?.homeownerInvitations ?? [],
+      homeownerVehicles: existing?.homeownerVehicles ?? [],
+      homeownerPets: existing?.homeownerPets ?? [],
       settings: existing?.settings ?? {
         association_name: "Resident Portal",
         association_identifier: "ASSOC-001",

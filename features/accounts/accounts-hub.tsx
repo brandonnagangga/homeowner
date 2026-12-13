@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building2,
@@ -35,7 +36,9 @@ import {
 import { ToastBanner } from "@/components/ui/toast-banner";
 import { formatPhDate } from "@/lib/time";
 import type { InvitationRecord } from "@/services/invitation.service";
+import type { UnitListItem } from "@/services/property.service";
 import type { ResidentListItem } from "@/services/resident.service";
+import type { BuildingRow } from "@/types/database";
 
 export interface AccountSummaryRow {
   id: string;
@@ -49,10 +52,14 @@ export function AccountsHub({
   initialInvitations,
   initialAccounts,
   initialResidents,
+  buildings,
+  units,
 }: {
   initialInvitations: InvitationRecord[];
   initialAccounts: AccountSummaryRow[];
   initialResidents: ResidentListItem[];
+  buildings: BuildingRow[];
+  units: UnitListItem[];
 }) {
   const router = useRouter();
   const [activeTab, setActiveTab] = React.useState<
@@ -61,12 +68,23 @@ export function AccountsHub({
   const [invitations, setInvitations] = React.useState(initialInvitations);
   const [accounts, setAccounts] = React.useState(initialAccounts);
 
-  // Invite Homeowner form
+  // Invite Homeowner form (uses Building & Unit dropdowns from Register Properties)
+  const activeBuildings = buildings.filter((b) => b.status === "active");
   const [firstName, setFirstName] = React.useState("");
   const [lastName, setLastName] = React.useState("");
-  const [buildingNo, setBuildingNo] = React.useState("");
-  const [unitNo, setUnitNo] = React.useState("");
+  const [selectedBuildingId, setSelectedBuildingId] = React.useState("");
+  const [selectedUnitId, setSelectedUnitId] = React.useState("");
   const [creatingInvite, setCreatingInvite] = React.useState(false);
+
+  const unitsForSelectedBuilding = units.filter(
+    (u) => u.building_id === selectedBuildingId && u.status === "active",
+  );
+  const selectedBuilding = activeBuildings.find(
+    (b) => b.id === selectedBuildingId,
+  );
+  const selectedUnit = unitsForSelectedBuilding.find(
+    (u) => u.id === selectedUnitId,
+  );
 
   // Create Guard / Admin Account form
   const [guardName, setGuardName] = React.useState("");
@@ -116,13 +134,27 @@ export function AccountsHub({
 
   async function handleCreateInvite(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!selectedBuilding || !selectedUnit) {
+      setFeedback({
+        type: "error",
+        text: "Select a registered Building and Unit first.",
+      });
+      return;
+    }
+
     setCreatingInvite(true);
     setFeedback(null);
     try {
       const res = await fetch("/api/registrations/invite", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firstName, lastName, buildingNo, unitNo }),
+        body: JSON.stringify({
+          firstName,
+          lastName,
+          buildingNo: selectedBuilding.building_no,
+          unitNo: selectedUnit.unit_no,
+          unitId: selectedUnit.id,
+        }),
       });
       const payload = (await res.json()) as {
         data?: InvitationRecord;
@@ -137,8 +169,8 @@ export function AccountsHub({
       }
       setFirstName("");
       setLastName("");
-      setBuildingNo("");
-      setUnitNo("");
+      setSelectedBuildingId("");
+      setSelectedUnitId("");
       setFeedback({
         type: "success",
         text: `Invite ${payload.data.invitation_code} created. Copy and send the link to the homeowner.`,
@@ -270,61 +302,98 @@ export function AccountsHub({
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <form
-                onSubmit={handleCreateInvite}
-                className="grid gap-4 sm:grid-cols-5 sm:items-end"
-              >
-                <div className="space-y-1.5">
-                  <Label htmlFor="acc-first" required>
-                    First Name
-                  </Label>
-                  <Input
-                    id="acc-first"
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    required
-                  />
+              {activeBuildings.length === 0 ? (
+                <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/60 p-4 sm:flex-row sm:items-center">
+                  <p className="text-sm font-semibold text-[#92400E]">
+                    Add your buildings and units first in Register Properties so
+                    you can assign them here.
+                  </p>
+                  <Button asChild size="sm">
+                    <Link href="/properties">Open Register Properties</Link>
+                  </Button>
                 </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="acc-last" required>
-                    Last Name
-                  </Label>
-                  <Input
-                    id="acc-last"
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="acc-bldg" required>
-                    Building No.
-                  </Label>
-                  <Input
-                    id="acc-bldg"
-                    placeholder="e.g., 1"
-                    value={buildingNo}
-                    onChange={(e) => setBuildingNo(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="acc-unit" required>
-                    Unit No.
-                  </Label>
-                  <Input
-                    id="acc-unit"
-                    placeholder="e.g., 204"
-                    value={unitNo}
-                    onChange={(e) => setUnitNo(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button type="submit" disabled={creatingInvite}>
-                  <Plus className="h-4 w-4" />
-                  <span>{creatingInvite ? "Creating..." : "Generate"}</span>
-                </Button>
-              </form>
+              ) : (
+                <form
+                  onSubmit={handleCreateInvite}
+                  className="grid gap-4 sm:grid-cols-5 sm:items-end"
+                >
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acc-first" required>
+                      First Name
+                    </Label>
+                    <Input
+                      id="acc-first"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acc-last" required>
+                      Last Name
+                    </Label>
+                    <Input
+                      id="acc-last"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acc-bldg" required>
+                      Building
+                    </Label>
+                    <select
+                      id="acc-bldg"
+                      value={selectedBuildingId}
+                      onChange={(e) => {
+                        setSelectedBuildingId(e.target.value);
+                        setSelectedUnitId("");
+                      }}
+                      required
+                      className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827]"
+                    >
+                      <option value="">Select building...</option>
+                      {activeBuildings.map((b) => (
+                        <option key={b.id} value={b.id}>
+                          Building {b.building_no}
+                          {b.building_name ? ` — ${b.building_name}` : ""}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="acc-unit" required>
+                      Unit
+                    </Label>
+                    <select
+                      id="acc-unit"
+                      value={selectedUnitId}
+                      onChange={(e) => setSelectedUnitId(e.target.value)}
+                      disabled={!selectedBuildingId}
+                      required
+                      className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827] disabled:bg-[#F5F8F6] disabled:opacity-60"
+                    >
+                      <option value="">
+                        {selectedBuildingId
+                          ? unitsForSelectedBuilding.length > 0
+                            ? "Select unit..."
+                            : "No units in building"
+                          : "Select building first"}
+                      </option>
+                      {unitsForSelectedBuilding.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          Unit {u.unit_no}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <Button type="submit" disabled={creatingInvite}>
+                    <Plus className="h-4 w-4" />
+                    <span>{creatingInvite ? "Creating..." : "Generate"}</span>
+                  </Button>
+                </form>
+              )}
             </CardContent>
           </Card>
 

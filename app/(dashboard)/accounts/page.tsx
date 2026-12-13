@@ -8,15 +8,18 @@ import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { listHomeownerInvitations } from "@/services/invitation.service";
+import { listBuildings, listUnits } from "@/services/property.service";
 import { listResidents } from "@/services/resident.service";
 
 export default async function AccountsPage() {
   await connection();
   await requirePermission("registrations:manage");
 
-  const [invitations, residents] = await Promise.all([
+  const [invitations, residents, buildings, units] = await Promise.all([
     listHomeownerInvitations(),
     listResidents(),
+    listBuildings(),
+    listUnits(),
   ]);
 
   let accounts: AccountSummaryRow[] = [];
@@ -42,6 +45,8 @@ export default async function AccountsPage() {
       initialInvitations={invitations}
       initialAccounts={accounts}
       initialResidents={residents}
+      buildings={buildings}
+      units={units}
     />
   );
 }

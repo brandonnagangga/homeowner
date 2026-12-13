@@ -3,6 +3,7 @@ import type { UserRole } from "@/types";
 
 export type NavIconKey =
   | "dashboard"
+  | "properties"
   | "registrations"
   | "logbook"
   | "reports"
@@ -19,7 +20,7 @@ export interface NavItem {
   requiredPermission?: Permission;
 }
 
-// Admin: 5 clean modules
+// Admin: 6 clean modules (includes Register Properties for building/unit setup)
 export const ADMIN_NAV_ITEMS: NavItem[] = [
   {
     label: "Dashboard",
@@ -29,12 +30,12 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     group: "Menu",
   },
   {
-    label: "Logbook",
-    mobileLabel: "Logbook",
-    href: "/logbook",
-    icon: "logbook",
+    label: "Register Properties",
+    mobileLabel: "Properties",
+    href: "/properties",
+    icon: "properties",
     group: "Menu",
-    requiredPermission: "logbook:read",
+    requiredPermission: "properties:manage",
   },
   {
     label: "Register Account",
@@ -43,6 +44,14 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     icon: "registrations",
     group: "Menu",
     requiredPermission: "registrations:manage",
+  },
+  {
+    label: "Logbook",
+    mobileLabel: "Logbook",
+    href: "/logbook",
+    icon: "logbook",
+    group: "Menu",
+    requiredPermission: "logbook:read",
   },
   {
     label: "Reports",

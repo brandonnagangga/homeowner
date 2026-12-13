@@ -33,6 +33,7 @@ import {
 
 const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
+  properties: Building2,
   registrations: UserPlus,
   logbook: BookOpen,
   reports: BarChart3,

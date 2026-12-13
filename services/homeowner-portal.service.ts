@@ -3,9 +3,12 @@ import { isSetupPreviewAllowed, PREVIEW_HOMEOWNER_ID } from "@/lib/auth";
 import {
   getPreviewStore,
   type PreviewGuestLogRow,
+  type PreviewHomeownerPetRow,
+  type PreviewHomeownerVehicleRow,
   type PreviewResidentLogRow,
 } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
+import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   evaluateReferenceDistance,
   formatDistanceKm,
@@ -46,6 +49,8 @@ export interface HomeownerPortalContext {
   openCheckInAt: string | null;
   lastDistanceLabel: string;
   residents: Array<ResidentRow & { fullName: string; buildingNo: string; unitNo: string }>;
+  vehicles: PreviewHomeownerVehicleRow[];
+  pets: PreviewHomeownerPetRow[];
   guestVisits: GuestVisitListItem[];
   residentLogs: PreviewResidentLogRow[];
   guestLogs: PreviewGuestLogRow[];
@@ -259,6 +264,13 @@ export async function getHomeownerPortalContext(
       ? latestLog.check_out_distance_km
       : latestLog?.check_in_distance_km;
 
+  const vehicles = store.homeownerVehicles.filter(
+    (v) => v.homeowner_id === homeownerId,
+  );
+  const pets = store.homeownerPets.filter(
+    (p) => p.homeowner_id === homeownerId,
+  );
+
   return {
     homeownerId,
     homeownerName: homeowner ? formatPersonFullName(homeowner) : "Homeowner",
@@ -279,6 +291,8 @@ export async function getHomeownerPortalContext(
     openCheckInAt: openLog?.check_in_at ?? null,
     lastDistanceLabel: formatDistanceKm(lastDistance),
     residents,
+    vehicles,
+    pets,
     guestVisits,
     residentLogs,
     guestLogs,
@@ -539,4 +553,159 @@ export async function registerHomeownerGuestVisit(params: {
   }
 
   return registerGuestVisit(input, actorEmail);
+}
+
+export async function addHomeownerVehicle(params: {
+  homeownerId: string;
+  unitId: string | null;
+  vehicleType: PreviewHomeownerVehicleRow["vehicle_type"];
+  plateNumber: string;
+  makeModel?: string;
+  color?: string;
+}): Promise<PreviewHomeownerVehicleRow> {
+  const plate = params.plateNumber.trim().toUpperCase();
+  const now = new Date().toISOString();
+
+  if (isPreviewModeActive()) {
+    const store = getPreviewStore();
+    const dup = store.homeownerVehicles.some(
+      (v) =>
+        v.homeowner_id === params.homeownerId &&
+        v.plate_number.toLowerCase() === plate.toLowerCase(),
+    );
+    if (dup) {
+      throw new ServiceError("A vehicle with this plate number is already registered.", 409);
+    }
+    const row: PreviewHomeownerVehicleRow = {
+      id: crypto.randomUUID(),
+      homeowner_id: params.homeownerId,
+      unit_id: params.unitId,
+      vehicle_type: params.vehicleType,
+      plate_number: plate,
+      make_model: params.makeModel?.trim() || null,
+      color: params.color?.trim() || null,
+      created_at: now,
+    };
+    store.homeownerVehicles.unshift(row);
+    return row;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("homeowner_vehicles")
+    .insert({
+      homeowner_id: params.homeownerId,
+      unit_id: params.unitId,
+      vehicle_type: params.vehicleType,
+      plate_number: plate,
+      make_model: params.makeModel?.trim() || null,
+      color: params.color?.trim() || null,
+    })
+    .select("*")
+    .single<PreviewHomeownerVehicleRow>();
+
+  if (error || !data) {
+    throw new ServiceError(
+      error?.code === "23505"
+        ? "A vehicle with this plate number is already registered."
+        : (error?.message ?? "Unable to save vehicle."),
+      error?.code === "23505" ? 409 : 400,
+    );
+  }
+  return data;
+}
+
+export async function removeHomeownerVehicle(params: {
+  homeownerId: string;
+  vehicleId: string;
+}): Promise<void> {
+  if (isPreviewModeActive()) {
+    const store = getPreviewStore();
+    const idx = store.homeownerVehicles.findIndex(
+      (v) => v.id === params.vehicleId && v.homeowner_id === params.homeownerId,
+    );
+    if (idx === -1) throw new ServiceError("Vehicle not found.", 404);
+    store.homeownerVehicles.splice(idx, 1);
+    return;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from("homeowner_vehicles")
+    .delete()
+    .eq("id", params.vehicleId)
+    .eq("homeowner_id", params.homeownerId);
+  if (error) throw new ServiceError("Unable to remove vehicle.", 400);
+}
+
+export async function addHomeownerPet(params: {
+  homeownerId: string;
+  unitId: string | null;
+  petName: string;
+  petType: PreviewHomeownerPetRow["pet_type"];
+  breed?: string;
+  color?: string;
+  notes?: string;
+}): Promise<PreviewHomeownerPetRow> {
+  const now = new Date().toISOString();
+
+  if (isPreviewModeActive()) {
+    const store = getPreviewStore();
+    const row: PreviewHomeownerPetRow = {
+      id: crypto.randomUUID(),
+      homeowner_id: params.homeownerId,
+      unit_id: params.unitId,
+      pet_name: params.petName.trim(),
+      pet_type: params.petType,
+      breed: params.breed?.trim() || null,
+      color: params.color?.trim() || null,
+      notes: params.notes?.trim() || null,
+      created_at: now,
+    };
+    store.homeownerPets.unshift(row);
+    return row;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data, error } = await supabase
+    .from("homeowner_pets")
+    .insert({
+      homeowner_id: params.homeownerId,
+      unit_id: params.unitId,
+      pet_name: params.petName.trim(),
+      pet_type: params.petType,
+      breed: params.breed?.trim() || null,
+      color: params.color?.trim() || null,
+      notes: params.notes?.trim() || null,
+    })
+    .select("*")
+    .single<PreviewHomeownerPetRow>();
+
+  if (error || !data) {
+    throw new ServiceError(error?.message ?? "Unable to save pet.", 400);
+  }
+  return data;
+}
+
+export async function removeHomeownerPet(params: {
+  homeownerId: string;
+  petId: string;
+}): Promise<void> {
+  if (isPreviewModeActive()) {
+    const store = getPreviewStore();
+    const idx = store.homeownerPets.findIndex(
+      (p) => p.id === params.petId && p.homeowner_id === params.homeownerId,
+    );
+    if (idx === -1) throw new ServiceError("Pet not found.", 404);
+    store.homeownerPets.splice(idx, 1);
+    return;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { error } = await supabase
+    .from("homeowner_pets")
+    .delete()
+    .eq("id", params.petId)
+    .eq("homeowner_id", params.homeownerId);
+  if (error) throw new ServiceError("Unable to remove pet.", 400);
 }
