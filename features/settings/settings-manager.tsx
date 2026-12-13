@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
-  CheckCircle2,
   Database,
   KeyRound,
   Shield,
@@ -107,7 +106,6 @@ export function SettingsManager({
     String(data.settings.storage_critical_percent ?? 90),
   );
   const [saving, setSaving] = React.useState(false);
-  const [savedMsg, setSavedMsg] = React.useState<string | null>(null);
   const [passwordTarget, setPasswordTarget] =
     React.useState<PasswordTargetAccount | null>(null);
   const [accountToast, setAccountToast] = React.useState<{
@@ -126,7 +124,6 @@ export function SettingsManager({
   async function handleSaveGeneral(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setSaving(true);
-    setSavedMsg(null);
     try {
       const res = await fetch("/api/settings", {
         method: "PATCH",
@@ -141,8 +138,16 @@ export function SettingsManager({
         }),
       });
       if (res.ok) {
-        setSavedMsg("Settings saved successfully.");
+        setAccountToast({
+          type: "success",
+          text: "Settings saved successfully.",
+        });
         router.refresh();
+      } else {
+        setAccountToast({
+          type: "error",
+          text: "Unable to save settings.",
+        });
       }
     } finally {
       setSaving(false);
@@ -201,13 +206,6 @@ export function SettingsManager({
             </CardDescription>
           </CardHeader>
           <CardContent>
-            {savedMsg ? (
-              <div className="mb-4 flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-4 py-2.5 text-sm text-[#15803D]">
-                <CheckCircle2 className="h-4 w-4" />
-                <span>{savedMsg}</span>
-              </div>
-            ) : null}
-
             <form
               onSubmit={handleSaveGeneral}
               className="grid gap-4 sm:grid-cols-2"

@@ -4,7 +4,6 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
   Building2,
-  CheckCircle2,
   LogIn,
   LogOut,
   Search,
@@ -53,8 +52,6 @@ export function GuardCheckInConsole({
   const [residentQuery, setResidentQuery] = React.useState("");
   const [guestQuery, setGuestQuery] = React.useState("");
   const [processingId, setProcessingId] = React.useState<string | null>(null);
-  const [lastResult, setLastResult] =
-    React.useState<GuardCheckInOutResult | null>(null);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -70,6 +67,7 @@ export function GuardCheckInConsole({
   const [hostResidentId, setHostResidentId] = React.useState("");
   const [purposeOfVisit, setPurposeOfVisit] =
     React.useState<(typeof VISIT_PURPOSES)[number]>("Personal Visit");
+  const [otherPurpose, setOtherPurpose] = React.useState("");
   const [purposeNotes, setPurposeNotes] = React.useState("");
   const [submittingGuest, setSubmittingGuest] = React.useState(false);
 
@@ -152,7 +150,6 @@ export function GuardCheckInConsole({
         });
         return;
       }
-      setLastResult(payload.data);
       setFeedback({ type: "success", text: payload.data.message });
       await refresh();
     } finally {
@@ -187,7 +184,6 @@ export function GuardCheckInConsole({
         });
         return;
       }
-      setLastResult(payload.data);
       setFeedback({ type: "success", text: payload.data.message });
       await refresh();
     } finally {
@@ -223,7 +219,12 @@ export function GuardCheckInConsole({
           mobileNumber,
           hostResidentId,
           purposeOfVisit,
-          purposeNotes,
+          purposeNotes:
+            purposeOfVisit === "Other" && otherPurpose.trim()
+              ? purposeNotes.trim()
+                ? `${otherPurpose.trim()} — ${purposeNotes.trim()}`
+                : otherPurpose.trim()
+              : purposeNotes,
         }),
       });
       const payload = (await res.json()) as {
@@ -245,8 +246,8 @@ export function GuardCheckInConsole({
       setMobileNumber("");
       setHostResidentId("");
       setHostSearch("");
+      setOtherPurpose("");
       setPurposeNotes("");
-      setLastResult(payload.data);
       setFeedback({ type: "success", text: payload.data.message });
       await refresh();
     } finally {
@@ -272,29 +273,6 @@ export function GuardCheckInConsole({
       />
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
-
-      {/* Last Recorded Transaction Confirmation */}
-      {lastResult ? (
-        <div className="rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/50 p-4">
-          <div className="flex items-start gap-3">
-            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" />
-            <div className="space-y-1 text-sm">
-              <p className="font-bold text-[#111827]">{lastResult.message}</p>
-              <p className="font-medium text-[#374151]">
-                {lastResult.personType}: <strong>{lastResult.personName}</strong>{" "}
-                · Building {lastResult.buildingNo} · Unit {lastResult.unitNo}
-                {lastResult.hostResidentName
-                  ? ` · Host: ${lastResult.hostResidentName}`
-                  : ""}
-              </p>
-              <p className="text-xs font-semibold text-[#4B5563]">
-                Method: Guard-Assisted · Guard: {lastResult.recordedByName} ·{" "}
-                {formatPhDateTime(lastResult.recordedAt)}
-              </p>
-            </div>
-          </div>
-        </div>
-      ) : null}
 
       {/* Three Clear Mode Tabs */}
       <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[#D1D5DB] bg-white p-1.5">
@@ -529,6 +507,21 @@ export function GuardCheckInConsole({
                     </select>
                   </div>
                 </div>
+
+                {purposeOfVisit === "Other" ? (
+                  <div className="space-y-1.5">
+                    <Label htmlFor="g-purpose-other" required>
+                      Please Specify Purpose
+                    </Label>
+                    <Input
+                      id="g-purpose-other"
+                      placeholder="Specify the purpose of visit"
+                      value={otherPurpose}
+                      onChange={(e) => setOtherPurpose(e.target.value)}
+                      required
+                    />
+                  </div>
+                ) : null}
 
                 {/* Host Resident Selection + Auto Building & Unit */}
                 <div className="space-y-2 rounded-xl border border-[#D1D5DB] bg-[#F5F8F6] p-4">

@@ -68,6 +68,7 @@ export function MyResidentsManager({
   // Vehicle state
   const [vehicleType, setVehicleType] =
     React.useState<(typeof VEHICLE_TYPES)[number]>("Car");
+  const [otherVehicleType, setOtherVehicleType] = React.useState("");
   const [plateNumber, setPlateNumber] = React.useState("");
   const [makeModel, setMakeModel] = React.useState("");
   const [vehicleColor, setVehicleColor] = React.useState("");
@@ -75,6 +76,7 @@ export function MyResidentsManager({
   // Pet state
   const [petName, setPetName] = React.useState("");
   const [petType, setPetType] = React.useState<(typeof PET_TYPES)[number]>("Dog");
+  const [otherPetType, setOtherPetType] = React.useState("");
   const [petBreed, setPetBreed] = React.useState("");
   const [petColor, setPetColor] = React.useState("");
   const [petNotes, setPetNotes] = React.useState("");
@@ -137,7 +139,12 @@ export function MyResidentsManager({
           unitId: unitId || null,
           vehicleType,
           plateNumber,
-          makeModel,
+          makeModel:
+            vehicleType === "Other" && otherVehicleType.trim()
+              ? makeModel.trim()
+                ? `${otherVehicleType.trim()} — ${makeModel.trim()}`
+                : otherVehicleType.trim()
+              : makeModel,
           color: vehicleColor,
         }),
       });
@@ -150,6 +157,7 @@ export function MyResidentsManager({
         return;
       }
       setShowVehicleForm(false);
+      setOtherVehicleType("");
       setPlateNumber("");
       setMakeModel("");
       setVehicleColor("");
@@ -184,7 +192,12 @@ export function MyResidentsManager({
           unitId: unitId || null,
           petName,
           petType,
-          breed: petBreed,
+          breed:
+            petType === "Other" && otherPetType.trim()
+              ? petBreed.trim()
+                ? `${otherPetType.trim()} — ${petBreed.trim()}`
+                : otherPetType.trim()
+              : petBreed,
           color: petColor,
           notes: petNotes,
         }),
@@ -198,6 +211,7 @@ export function MyResidentsManager({
         return;
       }
       setShowPetForm(false);
+      setOtherPetType("");
       setPetName("");
       setPetBreed("");
       setPetColor("");
@@ -586,6 +600,20 @@ export function MyResidentsManager({
                       ))}
                     </select>
                   </div>
+                  {vehicleType === "Other" ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="v-other-type" required>
+                        Specify Vehicle Type
+                      </Label>
+                      <Input
+                        id="v-other-type"
+                        placeholder="e.g., E-Bike, Golf Cart"
+                        value={otherVehicleType}
+                        onChange={(e) => setOtherVehicleType(e.target.value)}
+                        required
+                      />
+                    </div>
+                  ) : null}
                   <div className="space-y-1.5">
                     <Label htmlFor="v-plate" required>
                       Plate Number
@@ -763,6 +791,20 @@ export function MyResidentsManager({
                       ))}
                     </select>
                   </div>
+                  {petType === "Other" ? (
+                    <div className="space-y-1.5">
+                      <Label htmlFor="p-other-type" required>
+                        Specify Pet Type
+                      </Label>
+                      <Input
+                        id="p-other-type"
+                        placeholder="e.g., Rabbit, Hamster"
+                        value={otherPetType}
+                        onChange={(e) => setOtherPetType(e.target.value)}
+                        required
+                      />
+                    </div>
+                  ) : null}
                   <div className="space-y-1.5">
                     <Label htmlFor="p-breed">Breed</Label>
                     <Input
