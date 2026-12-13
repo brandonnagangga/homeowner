@@ -10,6 +10,7 @@ import {
   UserCheck,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -65,6 +66,7 @@ export function GuardCheckInConsole({
   const [mobileNumber, setMobileNumber] = React.useState("");
   const [hostSearch, setHostSearch] = React.useState("");
   const [hostResidentId, setHostResidentId] = React.useState("");
+  const [hostDropdownOpen, setHostDropdownOpen] = React.useState(false);
   const [purposeOfVisit, setPurposeOfVisit] =
     React.useState<(typeof VISIT_PURPOSES)[number]>("Personal Visit");
   const [otherPurpose, setOtherPurpose] = React.useState("");
@@ -246,6 +248,7 @@ export function GuardCheckInConsole({
       setMobileNumber("");
       setHostResidentId("");
       setHostSearch("");
+      setHostDropdownOpen(false);
       setOtherPurpose("");
       setPurposeNotes("");
       setFeedback({ type: "success", text: payload.data.message });
@@ -544,32 +547,98 @@ export function GuardCheckInConsole({
                   </div>
                 ) : null}
 
-                {/* Host Resident Selection + Auto Building & Unit */}
+                {/* Host Resident Live Search + Auto Building & Unit */}
                 <div className="space-y-2 rounded-xl border border-[#D1D5DB] bg-[#F5F8F6] p-4">
                   <Label htmlFor="g-host-search" required>
                     Host Resident (Visiting)
                   </Label>
-                  <Input
-                    id="g-host-search"
-                    value={hostSearch}
-                    onChange={(e) => setHostSearch(e.target.value)}
-                    placeholder="Filter host residents by name, building, or unit..."
-                  />
-                  <select
-                    id="g-host-select"
-                    value={hostResidentId}
-                    onChange={(e) => setHostResidentId(e.target.value)}
-                    required
-                    aria-label="Select host resident"
-                    className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827]"
-                  >
-                    <option value="">Select a registered resident...</option>
-                    {filteredHostOptions.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.fullName} — Building {r.buildingNo} · Unit {r.unitNo}
-                      </option>
-                    ))}
-                  </select>
+                  <div className="relative">
+                    <Search
+                      className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4B5563]"
+                      aria-hidden="true"
+                    />
+                    <Input
+                      id="g-host-search"
+                      autoComplete="off"
+                      value={hostSearch}
+                      onFocus={() => setHostDropdownOpen(true)}
+                      onBlur={() => {
+                        window.setTimeout(() => setHostDropdownOpen(false), 180);
+                      }}
+                      onChange={(e) => {
+                        setHostSearch(e.target.value);
+                        setHostResidentId("");
+                        setHostDropdownOpen(true);
+                      }}
+                      placeholder="Type resident name, building, or unit..."
+                      className="bg-white pr-10 pl-10"
+                    />
+                    {hostSearch || hostResidentId ? (
+                      <button
+                        type="button"
+                        aria-label="Clear selected host resident"
+                        onClick={() => {
+                          setHostSearch("");
+                          setHostResidentId("");
+                          setHostDropdownOpen(true);
+                        }}
+                        className="absolute top-1/2 right-2.5 -translate-y-1/2 rounded p-1 text-[#4B5563] hover:bg-[#F5F8F6] hover:text-[#111827]"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    ) : null}
+
+                    {hostDropdownOpen ? (
+                      <div
+                        role="listbox"
+                        aria-label="Matching host residents"
+                        className="absolute inset-x-0 top-full z-40 mt-1.5 max-h-60 overflow-y-auto rounded-xl border border-[#CBD5E1] bg-white shadow-lg"
+                      >
+                        {filteredHostOptions.length === 0 ? (
+                          <p className="px-4 py-3 text-xs font-medium text-[#64748B]">
+                            No matching resident found.
+                          </p>
+                        ) : (
+                          filteredHostOptions.map((r) => {
+                            const isSelected = r.id === hostResidentId;
+                            return (
+                              <button
+                                key={r.id}
+                                type="button"
+                                role="option"
+                                aria-selected={isSelected}
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  setHostResidentId(r.id);
+                                  setHostSearch(
+                                    `${r.fullName} — Building ${r.buildingNo} · Unit ${r.unitNo}`,
+                                  );
+                                  setHostDropdownOpen(false);
+                                }}
+                                className={`flex w-full items-center justify-between gap-2 border-b border-[#F1F5F9] px-4 py-3 text-left text-sm transition-colors last:border-b-0 ${
+                                  isSelected
+                                    ? "bg-[#DCFCE7] font-bold text-[#15803D]"
+                                    : "text-[#111827] hover:bg-[#F5F8F6]"
+                                }`}
+                              >
+                                <div className="min-w-0">
+                                  <p className="truncate font-bold">
+                                    {r.fullName}
+                                  </p>
+                                  <p className="text-xs font-medium text-[#4B5563]">
+                                    Building {r.buildingNo} · Unit {r.unitNo}
+                                  </p>
+                                </div>
+                                <span className="shrink-0 font-mono text-[11px] font-semibold text-[#64748B]">
+                                  {r.residentCode}
+                                </span>
+                              </button>
+                            );
+                          })
+                        )}
+                      </div>
+                    ) : null}
+                  </div>
 
                   {selectedHost ? (
                     <div className="flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-3 py-2 text-xs font-bold text-[#15803D]">
