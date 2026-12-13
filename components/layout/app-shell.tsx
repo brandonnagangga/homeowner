@@ -9,10 +9,10 @@ import {
   BookOpen,
   Building2,
   ChevronDown,
+  DoorOpen,
   LayoutDashboard,
   LogOut,
   Menu,
-  ScanLine,
   Settings,
   UserCircle2,
   UserPlus,
@@ -39,7 +39,7 @@ const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> 
   logbook: BookOpen,
   reports: BarChart3,
   settings: Settings,
-  checkin: ScanLine,
+  checkin: DoorOpen,
   residents: Users,
 };
 

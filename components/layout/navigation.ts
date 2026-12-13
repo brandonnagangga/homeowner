@@ -30,8 +30,8 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     group: "Menu",
   },
   {
-    label: "Register Properties",
-    mobileLabel: "Properties",
+    label: "Building & Units",
+    mobileLabel: "Units",
     href: "/properties",
     icon: "properties",
     group: "Menu",

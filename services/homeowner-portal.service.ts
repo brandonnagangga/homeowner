@@ -46,6 +46,7 @@ export interface HomeownerPortalContext {
     allowedRadiusMeters: number;
   } | null;
   currentEntryStatus: "checked_in" | "checked_out";
+  checkedInResidentIds: string[];
   openCheckInAt: string | null;
   lastDistanceLabel: string;
   residents: Array<ResidentRow & { fullName: string; buildingNo: string; unitNo: string }>;
@@ -308,14 +309,15 @@ export async function getHomeownerPortalContext(
       guestLogs = (gLogs ?? []) as PreviewGuestLogRow[];
     }
 
+    const openLogs = residentLogs.filter(
+      (l) => l.entry_status === "checked_in" && l.check_out_at === null,
+    );
+    const checkedInResidentIds = Array.from(
+      new Set(openLogs.map((l) => l.resident_id)),
+    );
     const openLog = primaryResident
-      ? residentLogs.find(
-          (l) =>
-            l.resident_id === primaryResident.id &&
-            l.entry_status === "checked_in" &&
-            l.check_out_at === null,
-        )
-      : undefined;
+      ? openLogs.find((l) => l.resident_id === primaryResident.id)
+      : openLogs[0];
 
     const activeLocation = locationRows?.[0] ?? null;
     const latestLog = residentLogs[0];
@@ -342,7 +344,8 @@ export async function getHomeownerPortalContext(
             allowedRadiusMeters: Number(activeLocation.allowed_radius_meters),
           }
         : null,
-      currentEntryStatus: openLog ? "checked_in" : "checked_out",
+      currentEntryStatus: checkedInResidentIds.length > 0 ? "checked_in" : "checked_out",
+      checkedInResidentIds,
       openCheckInAt: openLog?.check_in_at ?? null,
       lastDistanceLabel: formatDistanceKm(lastDistance),
       residents,
@@ -425,14 +428,15 @@ export async function getHomeownerPortalContext(
     })
     .sort((a, b) => b.validFrom.localeCompare(a.validFrom));
 
+  const openLogs = residentLogs.filter(
+    (l) => l.entry_status === "checked_in" && l.check_out_at === null,
+  );
+  const checkedInResidentIds = Array.from(
+    new Set(openLogs.map((l) => l.resident_id)),
+  );
   const openLog = primaryResident
-    ? residentLogs.find(
-        (l) =>
-          l.resident_id === primaryResident.id &&
-          l.entry_status === "checked_in" &&
-          l.check_out_at === null,
-      )
-    : undefined;
+    ? openLogs.find((l) => l.resident_id === primaryResident.id)
+    : openLogs[0];
 
   const activeLocation = store.locations.find((l) => l.status === "active");
   const latestLog = residentLogs[0];
@@ -464,7 +468,8 @@ export async function getHomeownerPortalContext(
           allowedRadiusMeters: activeLocation.allowed_radius_meters,
         }
       : null,
-    currentEntryStatus: openLog ? "checked_in" : "checked_out",
+    currentEntryStatus: checkedInResidentIds.length > 0 ? "checked_in" : "checked_out",
+    checkedInResidentIds,
     openCheckInAt: openLog?.check_in_at ?? null,
     lastDistanceLabel: formatDistanceKm(lastDistance),
     residents,
@@ -478,11 +483,14 @@ export async function getHomeownerPortalContext(
 
 export async function processHomeownerSelfCheckInOut(params: {
   homeownerId: string;
+  residentId?: string;
   action: "check_in" | "check_out";
   coordinates?: LocationReading | null;
   actorEmail: string;
 }): Promise<{
   message: string;
+  residentId: string;
+  residentName: string;
   action: "check_in" | "check_out";
   distanceKm: number | null;
   formattedDistance: string;
@@ -492,7 +500,7 @@ export async function processHomeownerSelfCheckInOut(params: {
   referenceLocationName: string;
   recordedAt: string;
 }> {
-  const { homeownerId, action, coordinates, actorEmail } = params;
+  const { homeownerId, residentId, action, coordinates, actorEmail } = params;
   if (homeownerId === PREVIEW_HOMEOWNER_ID) {
     ensurePreviewHomeownerSeed();
   }
@@ -511,14 +519,16 @@ export async function processHomeownerSelfCheckInOut(params: {
 
   if (!isPreviewModeActive()) {
     const supabase = await createServerSupabaseClient();
+    const residentQuery = supabase
+      .from("residents")
+      .select("*")
+      .eq("homeowner_id", homeownerId)
+      .eq("status", "active");
+
     const [{ data: residentRows }, { data: locationRows }] = await Promise.all([
-      supabase
-        .from("residents")
-        .select("*")
-        .eq("homeowner_id", homeownerId)
-        .eq("status", "active")
-        .order("created_at", { ascending: true })
-        .limit(1),
+      residentId
+        ? residentQuery.eq("id", residentId).limit(1)
+        : residentQuery.order("created_at", { ascending: true }).limit(1),
       supabase
         .from("locations")
         .select("id, name, latitude, longitude, allowed_radius_meters")
@@ -529,10 +539,13 @@ export async function processHomeownerSelfCheckInOut(params: {
     const primaryResident = (residentRows?.[0] as ResidentRow | undefined) ?? null;
     if (!primaryResident) {
       throw new ServiceError(
-        "Complete your resident information under My Household before checking in.",
-        400,
+        residentId
+          ? "Selected household member was not found under your account."
+          : "Complete your resident information under My Household before checking in.",
+        residentId ? 403 : 400,
       );
     }
+    const targetResidentName = formatPersonFullName(primaryResident);
 
     const { data: unitRow } = await supabase
       .from("units")
@@ -624,8 +637,10 @@ export async function processHomeownerSelfCheckInOut(params: {
 
       return {
         message: isFarAway
-          ? `Check-in successful. You are ${distanceSummary}.`
-          : "Check-in successful.",
+          ? `Check-in successful. ${targetResidentName} is ${distanceSummary}.`
+          : `Check-in successful. ${targetResidentName} has checked in.`,
+        residentId: primaryResident.id,
+        residentName: targetResidentName,
         action: "check_in",
         distanceKm: geo.distanceKm,
         formattedDistance: geo.formattedDistance,
@@ -672,8 +687,10 @@ export async function processHomeownerSelfCheckInOut(params: {
 
     return {
       message: isFarAway
-        ? `Check-out successful. You are ${distanceSummary}.`
-        : "Check-out successful.",
+        ? `Check-out successful. ${targetResidentName} is ${distanceSummary}.`
+        : `Check-out successful. ${targetResidentName} has checked out.`,
+      residentId: primaryResident.id,
+      residentName: targetResidentName,
       action: "check_out",
       distanceKm: geo.distanceKm,
       formattedDistance: geo.formattedDistance,
@@ -686,15 +703,25 @@ export async function processHomeownerSelfCheckInOut(params: {
   }
 
   const store = getPreviewStore();
-  const primaryResident = store.residents.find(
-    (r) => r.homeowner_id === homeownerId && r.status === "active",
-  );
+  const primaryResident = residentId
+    ? store.residents.find(
+        (r) =>
+          r.id === residentId &&
+          r.homeowner_id === homeownerId &&
+          r.status === "active",
+      )
+    : store.residents.find(
+        (r) => r.homeowner_id === homeownerId && r.status === "active",
+      );
   if (!primaryResident) {
     throw new ServiceError(
-      "Complete your resident information under My Residents before checking in.",
-      400,
+      residentId
+        ? "Selected household member was not found under your account."
+        : "Complete your resident information under My Household before checking in.",
+      residentId ? 403 : 400,
     );
   }
+  const previewTargetName = formatPersonFullName(primaryResident);
 
   const unit = store.units.find((u) => u.id === primaryResident.unit_id);
   const building = unit
@@ -793,8 +820,10 @@ export async function processHomeownerSelfCheckInOut(params: {
 
     return {
       message: isFarAway
-        ? `Check-in successful. You are ${distanceSummary}.`
-        : "Check-in successful.",
+        ? `Check-in successful. ${previewTargetName} is ${distanceSummary}.`
+        : `Check-in successful. ${previewTargetName} has checked in.`,
+      residentId: primaryResident.id,
+      residentName: previewTargetName,
       action: "check_in",
       distanceKm: geo.distanceKm,
       formattedDistance: geo.formattedDistance,
@@ -844,8 +873,10 @@ export async function processHomeownerSelfCheckInOut(params: {
 
   return {
     message: isFarAway
-      ? `Check-out successful. You are ${distanceSummary}.`
-      : "Check-out successful.",
+      ? `Check-out successful. ${previewTargetName} is ${distanceSummary}.`
+      : `Check-out successful. ${previewTargetName} has checked out.`,
+    residentId: primaryResident.id,
+    residentName: previewTargetName,
     action: "check_out",
     distanceKm: geo.distanceKm,
     formattedDistance: geo.formattedDistance,

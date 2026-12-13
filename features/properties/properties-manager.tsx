@@ -21,6 +21,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import {
   Table,
   TableBody,
@@ -342,18 +343,11 @@ export function PropertiesManager({
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
-            Properties
-          </h2>
-          <p className="text-sm text-[#64748B]">
-            Manage registered buildings, units, and unit homeowner assignments.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {activeTab === "buildings" ? (
+      <PageHeaderHelp
+        title="Building & Units"
+        helpText="Register buildings and units so homeowners can be assigned when you send an invitation link."
+        actions={
+          activeTab === "buildings" ? (
             <Button type="button" onClick={openNewBuildingForm}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Add Building</span>
@@ -367,9 +361,9 @@ export function PropertiesManager({
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Add Unit</span>
             </Button>
-          )}
-        </div>
-      </div>
+          )
+        }
+      />
 
       {/* Top-Center Toast */}
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />

@@ -314,11 +314,11 @@ export function AccountsHub({
               {activeBuildings.length === 0 ? (
                 <div className="flex flex-col items-start justify-between gap-3 rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/60 p-4 sm:flex-row sm:items-center">
                   <p className="text-sm font-semibold text-[#92400E]">
-                    Add your buildings and units first in Register Properties so
+                    Add your buildings and units first in Building &amp; Units so
                     you can assign them here.
                   </p>
                   <Button asChild size="sm">
-                    <Link href="/properties">Open Register Properties</Link>
+                    <Link href="/properties">Open Building &amp; Units</Link>
                   </Button>
                 </div>
               ) : (

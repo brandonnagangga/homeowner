@@ -7,6 +7,7 @@ import { ServiceError } from "@/services/property.service";
 
 const selfCheckInSchema = z.object({
   action: z.enum(["check_in", "check_out"]),
+  residentId: z.string().uuid().optional(),
   coordinates: z
     .object({
       latitude: z.number().min(-90).max(90),
@@ -80,6 +81,7 @@ export async function POST(request: NextRequest) {
   try {
     const result = await processHomeownerSelfCheckInOut({
       homeownerId,
+      residentId: parsed.data.residentId,
       action: parsed.data.action,
       coordinates: parsed.data.coordinates ?? null,
       actorEmail: context.profile.email,
