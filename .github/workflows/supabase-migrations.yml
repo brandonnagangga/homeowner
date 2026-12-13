@@ -32,7 +32,7 @@ jobs:
           DB_URL="$(printf '%s' "$RAW_DB_URL" | tr -d '\r\n"'\'' ')"
           if [ -n "$DB_URL" ]; then
             echo "Using IPv4 POSTGRES_URL connection string directly..."
-            supabase db push --db-url "$DB_URL" --include-all
+            supabase db push --remote="$DB_URL" --include-all --yes
             exit 0
           fi
 
@@ -47,4 +47,4 @@ jobs:
             supabase init --with-vscode-settings=false
           fi
           supabase link --project-ref "$SUPABASE_PROJECT_REF"
-          supabase db push --remote --include-all
+          supabase db push --remote --include-all --yes
