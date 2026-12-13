@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Resident Portal Auth, Invitation Registration, and Health", () => {
+test.describe("Resident Portal Auth, Navigation, Mobile Layout, and Health", () => {
   test("loads the login page with homeowner registration link", async ({
     page,
   }) => {
@@ -20,11 +20,11 @@ test.describe("Resident Portal Auth, Invitation Registration, and Health", () =>
     await page.goto("/register");
 
     await expect(
-      page.getByRole("heading", { name: "Create your account" }),
+      page.getByRole("heading", { name: "Enter Invitation Code" }),
     ).toBeVisible();
-    await expect(page.getByLabel("Invitation code")).toBeVisible();
+    await expect(page.getByLabel("Invitation Code")).toBeVisible();
     await expect(
-      page.getByRole("button", { name: "Verify Invitation Code" }),
+      page.getByRole("button", { name: "Continue with Code" }),
     ).toBeVisible();
   });
 
@@ -36,7 +36,9 @@ test.describe("Resident Portal Auth, Invitation Registration, and Health", () =>
     ).toBeVisible();
   });
 
-  test("returns JSON from the health endpoint", async ({ request }) => {
+  test("returns JSON from the health endpoint with Asia/Manila timezone", async ({
+    request,
+  }) => {
     const response = await request.get("/api/health");
     expect([200, 503]).toContain(response.status());
 
@@ -45,17 +47,30 @@ test.describe("Resident Portal Auth, Invitation Registration, and Health", () =>
     expect(payload).toHaveProperty("timezone", "Asia/Manila");
   });
 
-  test("renders register without horizontal overflow on mobile (360px)", async ({
+  test("renders key modules cleanly without horizontal overflow on mobile (360px)", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 360, height: 800 });
-    await page.goto("/register");
 
-    const overflow = await page.evaluate(
-      () =>
-        document.documentElement.scrollWidth >
-        document.documentElement.clientWidth,
-    );
-    expect(overflow).toBe(false);
+    for (const route of [
+      "/register",
+      "/dashboard",
+      "/accounts",
+      "/logbook",
+      "/check-in",
+      "/settings",
+      "/homeowner/dashboard",
+      "/homeowner/residents",
+    ]) {
+      await page.goto(route);
+      await page.waitForLoadState("networkidle");
+
+      const overflow = await page.evaluate(
+        () =>
+          document.documentElement.scrollWidth >
+          document.documentElement.clientWidth,
+      );
+      expect(overflow, `Horizontal overflow detected on ${route}`).toBe(false);
+    }
   });
 });
