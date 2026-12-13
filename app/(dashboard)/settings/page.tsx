@@ -6,9 +6,11 @@ import { isSetupPreviewAllowed, requirePermission } from "@/lib/auth";
 import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { listLocations } from "@/services/location.service";
 
 export default async function SettingsPage() {
   await requirePermission("settings:manage");
+  const locations = await listLocations();
 
   let data: SettingsPageData;
 
@@ -111,5 +113,5 @@ export default async function SettingsPage() {
     };
   }
 
-  return <SettingsManager data={data} />;
+  return <SettingsManager data={data} initialLocations={locations} />;
 }

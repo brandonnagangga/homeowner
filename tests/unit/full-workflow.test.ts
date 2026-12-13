@@ -35,10 +35,7 @@ import {
   createHomeowner,
   createUnit,
 } from "@/services/property.service";
-import {
-  registerHomeownerAccount,
-  reviewHomeownerRegistration,
-} from "@/services/registration.service";
+import { registerHomeownerAccount } from "@/services/registration.service";
 import { createResident } from "@/services/resident.service";
 
 beforeEach(() => {
@@ -81,8 +78,8 @@ describe("Non-restrictive Haversine distance monitoring (km)", () => {
   });
 });
 
-describe("Invitation-based homeowner registration and admin approval", () => {
-  it("enforces single-use invitation codes and administrator approval", async () => {
+describe("Invitation-based instant homeowner account creation", () => {
+  it("enforces single-use invitation codes and creates approved accounts ready for setup", async () => {
     const b1 = await createBuilding({ buildingNo: "1" });
     const u1 = await createUnit({ buildingId: b1.id, unitNo: "305" });
 
@@ -110,7 +107,9 @@ describe("Invitation-based homeowner registration and admin approval", () => {
       password: "securepassword123",
       confirmPassword: "securepassword123",
     });
-    expect(reg.approvalStatus).toBe("pending");
+    expect(reg.approvalStatus).toBe("approved");
+    expect(reg.onboardingCompleted).toBe(false);
+    expect(reg.homeownerId).toBeTruthy();
 
     await consumeInvitationCode(invite.invitation_code, "maria@example.com");
 
@@ -118,14 +117,6 @@ describe("Invitation-based homeowner registration and admin approval", () => {
     await expect(verifyInvitationCode(invite.invitation_code)).rejects.toThrow(
       "This invitation code has already been used.",
     );
-
-    // Admin approves registration
-    const approved = await reviewHomeownerRegistration(
-      reg.id,
-      { action: "approve", unitId: u1.id },
-      "admin@local.test",
-    );
-    expect(approved.approval_status).toBe("approved");
   });
 });
 

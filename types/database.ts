@@ -7,6 +7,7 @@ export interface ProfileRow {
   role: UserRole;
   is_active: boolean;
   approval_status: ApprovalStatus;
+  onboarding_completed?: boolean;
   homeowner_id: string | null;
   requested_building_no?: string | null;
   requested_unit_no?: string | null;

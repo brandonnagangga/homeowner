@@ -4,6 +4,7 @@ import { getPublicEnv, isSupabaseConfigured } from "@/lib/env";
 
 const PROTECTED_PREFIXES = [
   "/dashboard",
+  "/accounts",
   "/properties",
   "/homeowners",
   "/residents",

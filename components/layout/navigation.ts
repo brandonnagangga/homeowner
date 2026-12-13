@@ -1,18 +1,14 @@
 import type { Permission } from "@/lib/permissions";
+import type { UserRole } from "@/types";
 
 export type NavIconKey =
   | "dashboard"
-  | "properties"
-  | "homeowners"
-  | "residents"
   | "registrations"
-  | "guests"
   | "logbook"
-  | "locations"
   | "reports"
   | "settings"
   | "checkin"
-  | "profile";
+  | "residents";
 
 export interface NavItem {
   label: string;
@@ -20,93 +16,40 @@ export interface NavItem {
   href: string;
   icon: NavIconKey;
   group: string;
-  mobilePrimary?: boolean;
   requiredPermission?: Permission;
 }
 
-export const SIDEBAR_NAV_ITEMS: NavItem[] = [
+// Admin: 5 clean modules
+export const ADMIN_NAV_ITEMS: NavItem[] = [
   {
     label: "Dashboard",
     mobileLabel: "Home",
     href: "/dashboard",
     icon: "dashboard",
-    group: "Overview",
-    mobilePrimary: true,
-  },
-  {
-    label: "Check In / Out",
-    mobileLabel: "Check In",
-    href: "/check-in",
-    icon: "checkin",
-    group: "Overview",
-    mobilePrimary: true,
-    requiredPermission: "checkin:guard_assist",
-  },
-  {
-    label: "Properties",
-    mobileLabel: "Units",
-    href: "/properties",
-    icon: "properties",
-    group: "Directory",
-    requiredPermission: "properties:manage",
-  },
-  {
-    label: "Homeowners",
-    mobileLabel: "Owners",
-    href: "/homeowners",
-    icon: "homeowners",
-    group: "Directory",
-    requiredPermission: "homeowners:manage",
-  },
-  {
-    label: "Residents",
-    mobileLabel: "Residents",
-    href: "/residents",
-    icon: "residents",
-    group: "Directory",
-    mobilePrimary: true,
-    requiredPermission: "residents:read_basic",
-  },
-  {
-    label: "Registrations",
-    mobileLabel: "Invites",
-    href: "/registrations",
-    icon: "registrations",
-    group: "Directory",
-    requiredPermission: "registrations:manage",
-  },
-  {
-    label: "Guests",
-    mobileLabel: "Guests",
-    href: "/guests",
-    icon: "guests",
-    group: "Directory",
-    mobilePrimary: true,
-    requiredPermission: "guests:manage",
+    group: "Menu",
   },
   {
     label: "Logbook",
-    mobileLabel: "Logs",
+    mobileLabel: "Logbook",
     href: "/logbook",
     icon: "logbook",
-    group: "Operations",
-    mobilePrimary: true,
+    group: "Menu",
     requiredPermission: "logbook:read",
   },
   {
-    label: "Locations",
-    mobileLabel: "Locations",
-    href: "/locations",
-    icon: "locations",
-    group: "Operations",
-    requiredPermission: "locations:manage",
+    label: "Register Account",
+    mobileLabel: "Accounts",
+    href: "/accounts",
+    icon: "registrations",
+    group: "Menu",
+    requiredPermission: "registrations:manage",
   },
   {
     label: "Reports",
     mobileLabel: "Reports",
     href: "/reports",
     icon: "reports",
-    group: "Operations",
+    group: "Menu",
     requiredPermission: "reports:view",
   },
   {
@@ -114,70 +57,66 @@ export const SIDEBAR_NAV_ITEMS: NavItem[] = [
     mobileLabel: "Settings",
     href: "/settings",
     icon: "settings",
-    group: "Operations",
+    group: "Menu",
     requiredPermission: "settings:manage",
   },
 ];
 
-export const HOMEOWNER_NAV_ITEMS: NavItem[] = [
-  {
-    label: "Dashboard",
-    mobileLabel: "Home",
-    href: "/homeowner/dashboard",
-    icon: "dashboard",
-    group: "Portal",
-    mobilePrimary: true,
-  },
+// Guard (staff): 2 clean modules only
+export const GUARD_NAV_ITEMS: NavItem[] = [
   {
     label: "Check In / Out",
     mobileLabel: "Check In",
-    href: "/homeowner/check-in",
+    href: "/check-in",
     icon: "checkin",
-    group: "Portal",
-    mobilePrimary: true,
+    group: "Guard Station",
+    requiredPermission: "checkin:guard_assist",
   },
   {
-    label: "My Residents",
-    mobileLabel: "Residents",
-    href: "/homeowner/residents",
-    icon: "residents",
-    group: "Household",
-    mobilePrimary: true,
-  },
-  {
-    label: "My Guests",
-    mobileLabel: "Guests",
-    href: "/homeowner/guests",
-    icon: "guests",
-    group: "Household",
-    mobilePrimary: true,
-  },
-  {
-    label: "My Logbook",
-    mobileLabel: "Logs",
-    href: "/homeowner/logbook",
+    label: "Logbook",
+    mobileLabel: "Logbook",
+    href: "/logbook",
     icon: "logbook",
-    group: "Records",
-    mobilePrimary: true,
-  },
-  {
-    label: "My Profile",
-    mobileLabel: "Profile",
-    href: "/homeowner/profile",
-    icon: "profile",
-    group: "Records",
-  },
-  {
-    label: "Settings",
-    mobileLabel: "Settings",
-    href: "/homeowner/settings",
-    icon: "settings",
-    group: "Records",
+    group: "Guard Station",
+    requiredPermission: "logbook:read",
   },
 ];
 
+// Homeowner: 3 clean modules
+export const HOMEOWNER_NAV_ITEMS: NavItem[] = [
+  {
+    label: "Check In / Out",
+    mobileLabel: "Check In",
+    href: "/homeowner/dashboard",
+    icon: "checkin",
+    group: "Homeowner",
+  },
+  {
+    label: "My Household",
+    mobileLabel: "Household",
+    href: "/homeowner/residents",
+    icon: "residents",
+    group: "Homeowner",
+  },
+  {
+    label: "My Logbook",
+    mobileLabel: "Logbook",
+    href: "/homeowner/logbook",
+    icon: "logbook",
+    group: "Homeowner",
+  },
+];
+
+export function getNavItemsForRole(role: UserRole): NavItem[] {
+  if (role === "homeowner") return HOMEOWNER_NAV_ITEMS;
+  if (role === "staff") return GUARD_NAV_ITEMS;
+  return ADMIN_NAV_ITEMS;
+}
+
 export function getPageTitleForPath(pathname: string): string {
-  const all = [...HOMEOWNER_NAV_ITEMS, ...SIDEBAR_NAV_ITEMS];
+  if (pathname.startsWith("/homeowner/setup")) return "Account Setup";
+  if (pathname.startsWith("/homeowner/check-in")) return "Check In / Out";
+  const all = [...HOMEOWNER_NAV_ITEMS, ...GUARD_NAV_ITEMS, ...ADMIN_NAV_ITEMS];
   const match = all.find(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
   );

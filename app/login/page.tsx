@@ -37,6 +37,7 @@ export default function LoginPage() {
       const payload = (await response.json()) as {
         ok?: boolean;
         error?: string;
+        redirectTo?: string;
         user?: { role?: string };
       };
 
@@ -45,9 +46,14 @@ export default function LoginPage() {
         return;
       }
 
-      router.push(
-        payload.user?.role === "homeowner" ? "/homeowner/dashboard" : "/dashboard",
-      );
+      const target =
+        payload.redirectTo ??
+        (payload.user?.role === "homeowner"
+          ? "/homeowner/dashboard"
+          : payload.user?.role === "staff"
+            ? "/check-in"
+            : "/dashboard");
+      router.push(target);
       router.refresh();
     } catch {
       setErrorMessage("Network error. Try again.");

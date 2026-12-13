@@ -51,8 +51,8 @@ export async function POST(request: NextRequest) {
       {
         ok: true,
         data: result,
-        message:
-          "Account created. Verify your email address and complete your resident information after administrator activation.",
+        redirectTo: "/homeowner/setup",
+        message: "Account created. Complete your resident information to continue.",
       },
       { status: 201 },
     );

@@ -17,6 +17,7 @@ const PREVIEW_ADMIN_PROFILE: ProfileRow = {
   role: "admin",
   is_active: true,
   approval_status: "approved",
+  onboarding_completed: true,
   homeowner_id: null,
   created_at: new Date(0).toISOString(),
   updated_at: new Date(0).toISOString(),
@@ -31,6 +32,7 @@ const PREVIEW_HOMEOWNER_PROFILE: ProfileRow = {
   role: "homeowner",
   is_active: true,
   approval_status: "approved",
+  onboarding_completed: true,
   homeowner_id: PREVIEW_HOMEOWNER_ID,
   created_at: new Date(0).toISOString(),
   updated_at: new Date(0).toISOString(),
@@ -101,20 +103,38 @@ export async function requirePermission(
   const context = await requireAuthenticatedContext();
   if (!hasPermission(context.profile.role, permission)) {
     if (context.profile.role === "homeowner") {
-      redirect("/homeowner/dashboard");
+      redirect(
+        context.profile.onboarding_completed === false
+          ? "/homeowner/setup"
+          : "/homeowner/dashboard",
+      );
+    }
+    if (context.profile.role === "staff") {
+      redirect("/check-in");
     }
     redirect("/dashboard?error=access_not_allowed");
   }
   return context;
 }
 
-export async function requireApprovedHomeowner(): Promise<AuthenticatedContext> {
+export async function requireHomeownerForSetup(): Promise<AuthenticatedContext> {
   const context = await requireAuthenticatedContext();
   if (context.profile.role !== "homeowner" && !context.isPreviewMode) {
-    redirect("/dashboard");
+    redirect(context.profile.role === "staff" ? "/check-in" : "/dashboard");
   }
   if (context.profile.role !== "homeowner" && context.isPreviewMode) {
     return { profile: PREVIEW_HOMEOWNER_PROFILE, isPreviewMode: true };
+  }
+  return context;
+}
+
+export async function requireApprovedHomeowner(): Promise<AuthenticatedContext> {
+  const context = await requireHomeownerForSetup();
+  if (
+    context.profile.role === "homeowner" &&
+    context.profile.onboarding_completed === false
+  ) {
+    redirect("/homeowner/setup");
   }
   return context;
 }

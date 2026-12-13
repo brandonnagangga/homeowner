@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
@@ -31,6 +31,7 @@ interface VerifiedInvite {
 }
 
 function RegisterHomeownerContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const initialCode = searchParams.get("code") ?? "";
   const [invitationCode, setInvitationCode] = React.useState(initialCode);
@@ -39,25 +40,21 @@ function RegisterHomeownerContent() {
   const [verifying, setVerifying] = React.useState(false);
 
   const [email, setEmail] = React.useState("");
-  const [mobileNumber, setMobileNumber] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = React.useState<string | null>(
-    null,
-  );
 
-  async function handleVerifyCode(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  const verifyCodeValue = React.useCallback(async (codeToVerify: string) => {
+    const trimmed = codeToVerify.trim();
+    if (!trimmed) return;
     setErrorMessage(null);
     setVerifying(true);
-
     try {
       const response = await fetch("/api/auth/verify-invitation", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ invitationCode }),
+        body: JSON.stringify({ invitationCode: trimmed }),
       });
       const payload = (await response.json()) as {
         ok?: boolean;
@@ -74,13 +71,51 @@ function RegisterHomeownerContent() {
     } finally {
       setVerifying(false);
     }
+  }, []);
+
+  // Automatically verify invite code if opened from direct invite link (?code=...)
+  React.useEffect(() => {
+    const trimmed = initialCode.trim();
+    if (!trimmed) return;
+    let cancelled = false;
+    fetch("/api/auth/verify-invitation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ invitationCode: trimmed }),
+    })
+      .then((res) =>
+        res.json().then((payload) => ({ ok: res.ok, payload })),
+      )
+      .then(({ ok, payload }) => {
+        if (cancelled) return;
+        const p = payload as {
+          ok?: boolean;
+          data?: VerifiedInvite;
+          error?: string;
+        };
+        if (!ok || !p.ok || !p.data) {
+          setErrorMessage(p.error ?? "Invalid or expired invitation code.");
+          return;
+        }
+        setVerifiedInvite(p.data);
+      })
+      .catch(() => {
+        if (!cancelled) setErrorMessage("Network error. Try again.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [initialCode]);
+
+  async function handleVerifySubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    await verifyCodeValue(invitationCode);
   }
 
   async function handleCreateAccount(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!verifiedInvite) return;
     setErrorMessage(null);
-    setSuccessMessage(null);
     setSubmitting(true);
 
     const parts = verifiedInvite.homeownerFullName.trim().split(/\s+/);
@@ -96,7 +131,6 @@ function RegisterHomeownerContent() {
           firstName,
           lastName,
           email,
-          mobileNumber,
           requestedBuildingNo: verifiedInvite.buildingNo,
           requestedUnitNo: verifiedInvite.unitNo,
           password,
@@ -105,7 +139,7 @@ function RegisterHomeownerContent() {
       });
       const payload = (await response.json()) as {
         ok?: boolean;
-        message?: string;
+        redirectTo?: string;
         error?: string;
       };
 
@@ -116,12 +150,9 @@ function RegisterHomeownerContent() {
         return;
       }
 
-      setSuccessMessage(
-        payload.message ??
-          "Account created. Verify your email address and wait for administrator activation.",
-      );
-      setPassword("");
-      setConfirmPassword("");
+      // Proceed directly to Step 2: Setup Information (no email verification needed)
+      router.push(payload.redirectTo ?? "/homeowner/setup");
+      router.refresh();
     } catch {
       setErrorMessage("Network error. Try again.");
     } finally {
@@ -136,72 +167,72 @@ function RegisterHomeownerContent() {
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#15803D]">
             <Home className="h-6 w-6" aria-hidden="true" />
           </div>
-          <CardTitle className="text-xl">Create your account</CardTitle>
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#15803D]">
+            <span>Step 1 of 2</span>
+            <span>·</span>
+            <span>Create Account</span>
+          </div>
+          <CardTitle className="mt-1 text-xl">
+            {verifiedInvite ? "Set Your Login Details" : "Enter Invitation Code"}
+          </CardTitle>
           <CardDescription>
             {verifiedInvite
-              ? "Complete your email address and password to activate your account."
-              : "Enter the invitation code provided by the administrator."}
+              ? "After this step, you will complete your resident information and enter your account immediately."
+              : "Use the invitation code or link from your administrator."}
           </CardDescription>
         </CardHeader>
+
         <CardContent className="space-y-4">
           {errorMessage ? (
             <div
               role="alert"
-              className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEE2E2]/60 p-3 text-sm text-[#DC2626]"
+              className="flex items-start gap-2 rounded-lg border border-[#FECACA] bg-[#FEE2E2]/70 p-3 text-sm font-medium text-[#DC2626]"
             >
               <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>{errorMessage}</span>
             </div>
           ) : null}
 
-          {successMessage ? (
-            <div
-              role="status"
-              className="flex items-start gap-2 rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] p-3 text-sm text-[#15803D]"
-            >
-              <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-              <span>{successMessage}</span>
-            </div>
-          ) : null}
-
           {!verifiedInvite ? (
-            <form onSubmit={handleVerifyCode} className="space-y-4">
+            <form onSubmit={handleVerifySubmit} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="invite-code" required>
-                  Invitation code
+                  Invitation Code
                 </Label>
                 <Input
                   id="invite-code"
-                  placeholder="Enter invitation code (e.g., HOA-XXXX-XXXX)"
+                  placeholder="HOA-XXXX-XXXX"
                   value={invitationCode}
-                  onChange={(e) => setInvitationCode(e.target.value)}
+                  onChange={(e) =>
+                    setInvitationCode(e.target.value.toUpperCase())
+                  }
+                  className="font-mono uppercase"
                   required
                 />
               </div>
 
-              <Button
-                type="submit"
-                className="w-full"
-                disabled={verifying || !invitationCode.trim()}
-              >
-                <KeyRound className="h-4 w-4" />
+              <Button type="submit" disabled={verifying} className="w-full">
+                <KeyRound className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {verifying ? "Verifying..." : "Verify Invitation Code"}
+                  {verifying ? "Verifying Code..." : "Continue with Code"}
                 </span>
               </Button>
             </form>
           ) : (
             <form onSubmit={handleCreateAccount} className="space-y-4">
-              <div className="rounded-lg border border-[#BBF7D0] bg-[#DCFCE7]/50 p-3 text-sm">
-                <div className="flex items-center justify-between">
-                  <span className="font-semibold text-[#1F2937]">
-                    {verifiedInvite.homeownerFullName}
+              <div className="rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/50 p-3.5 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex items-center gap-1.5 font-bold text-[#15803D]">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Invitation Verified
                   </span>
-                  <Badge variant="success">Verified Code</Badge>
+                  <Badge variant="success">
+                    Bldg {verifiedInvite.buildingNo} · Unit{" "}
+                    {verifiedInvite.unitNo}
+                  </Badge>
                 </div>
-                <p className="mt-1 text-xs text-[#15803D]">
-                  Building {verifiedInvite.buildingNo} · Unit{" "}
-                  {verifiedInvite.unitNo}
+                <p className="mt-1 font-bold text-[#111827]">
+                  {verifiedInvite.homeownerFullName}
                 </p>
               </div>
 
@@ -212,6 +243,8 @@ function RegisterHomeownerContent() {
                 <Input
                   id="reg-email"
                   type="email"
+                  autoComplete="email"
+                  placeholder="you@example.com"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -219,57 +252,55 @@ function RegisterHomeownerContent() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="reg-mobile">Mobile Number</Label>
+                <Label htmlFor="reg-password" required>
+                  Password
+                </Label>
                 <Input
-                  id="reg-mobile"
-                  value={mobileNumber}
-                  onChange={(e) => setMobileNumber(e.target.value)}
+                  id="reg-password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  placeholder="At least 8 characters"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
                 />
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="reg-pass" required>
-                    Password
-                  </Label>
-                  <Input
-                    id="reg-pass"
-                    type="password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="reg-confirm" required>
-                    Confirm Password
-                  </Label>
-                  <Input
-                    id="reg-confirm"
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                  />
-                </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="reg-confirm" required>
+                  Confirm Password
+                </Label>
+                <Input
+                  id="reg-confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                />
               </div>
 
-              <Button type="submit" className="w-full" disabled={submitting}>
-                <UserPlus className="h-4 w-4" />
+              <Button type="submit" disabled={submitting} className="w-full">
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
                 <span>
-                  {submitting ? "Creating Account..." : "Create Account"}
+                  {submitting
+                    ? "Creating Account..."
+                    : "Create Account & Continue"}
                 </span>
               </Button>
             </form>
           )}
 
-          <div className="border-t border-[#E5E7EB] pt-3">
-            <Button asChild variant="secondary" className="w-full">
-              <Link href="/login">
-                <ArrowLeft className="h-4 w-4" />
-                <span>Back to Sign In</span>
-              </Link>
-            </Button>
+          <div className="border-t border-[#E5E7EB] pt-3 text-center">
+            <Link
+              href="/login"
+              className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#15803D] hover:underline"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Already have an account? Sign In</span>
+            </Link>
           </div>
         </CardContent>
       </Card>
@@ -277,12 +308,12 @@ function RegisterHomeownerContent() {
   );
 }
 
-export default function RegisterHomeownerPage() {
+export default function RegisterPage() {
   return (
     <React.Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#F5F8F6] text-sm text-[#64748B]">
-          Loading registration...
+        <div className="flex min-h-screen items-center justify-center bg-[#F5F8F6] text-sm font-semibold text-[#4B5563]">
+          Loading invitation...
         </div>
       }
     >

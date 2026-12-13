@@ -9,45 +9,36 @@ import {
   BookOpen,
   Building2,
   ChevronDown,
-  ChevronRight,
-  Home,
   LayoutDashboard,
   LogOut,
-  MapPin,
   Menu,
   ScanLine,
   Settings,
-  UserCheck,
   UserCircle2,
   UserPlus,
   Users,
   X,
 } from "lucide-react";
+import { NotificationBell } from "@/components/layout/notification-bell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { StaffRole } from "@/types";
 import {
+  getNavItemsForRole,
   getPageTitleForPath,
-  HOMEOWNER_NAV_ITEMS,
-  SIDEBAR_NAV_ITEMS,
   type NavIconKey,
 } from "./navigation";
 
 const ICON_MAP: Record<NavIconKey, React.ComponentType<{ className?: string }>> = {
   dashboard: LayoutDashboard,
-  properties: Building2,
-  homeowners: Home,
-  residents: Users,
   registrations: UserPlus,
-  guests: UserCheck,
   logbook: BookOpen,
-  locations: MapPin,
   reports: BarChart3,
   settings: Settings,
   checkin: ScanLine,
-  profile: UserCircle2,
+  residents: Users,
 };
 
 export interface AppShellProps {
@@ -82,10 +73,7 @@ export function AppShell({
       : null;
 
   const visibleNavItems = React.useMemo(() => {
-    if (userRole === "homeowner") {
-      return HOMEOWNER_NAV_ITEMS;
-    }
-    return SIDEBAR_NAV_ITEMS.filter(
+    return getNavItemsForRole(userRole).filter(
       (item) =>
         !item.requiredPermission ||
         hasPermission(userRole, item.requiredPermission),
@@ -103,13 +91,22 @@ export function AppShell({
     }
   }
 
-  const primaryMobileItems = visibleNavItems.filter(
-    (item) => item.mobilePrimary,
-  );
-  const mobileNavItems =
-    primaryMobileItems.length >= 4
-      ? primaryMobileItems.slice(0, 5)
-      : visibleNavItems.slice(0, 5);
+  const mobileNavItems = visibleNavItems.slice(0, 5);
+  const mobileGridClass =
+    mobileNavItems.length === 2
+      ? "grid-cols-2"
+      : mobileNavItems.length === 3
+        ? "grid-cols-3"
+        : mobileNavItems.length === 4
+          ? "grid-cols-4"
+          : "grid-cols-5";
+
+  const brandHref =
+    userRole === "homeowner"
+      ? "/homeowner/dashboard"
+      : userRole === "staff"
+        ? "/check-in"
+        : "/dashboard";
 
   async function handleSwitchPreviewRole(targetRole: "admin" | "homeowner") {
     await fetch("/api/auth/preview-role", {
@@ -159,7 +156,7 @@ export function AppShell({
         {/* Brand header */}
         <div className="flex h-16 items-center justify-between border-b border-[#E5E7EB] px-4">
           <Link
-            href="/dashboard"
+            href={brandHref}
             className="flex items-center gap-3 overflow-hidden"
           >
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#15803D] text-white">
@@ -297,20 +294,16 @@ export function AppShell({
               <Menu className="h-4 w-4" />
             </button>
 
-            <div>
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#4B5563]">
-                <span>Resident Portal</span>
-                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="font-bold text-[#15803D]">{pageTitle}</span>
-              </div>
-              <h1 className="text-lg font-bold leading-tight text-[#111827] sm:text-xl">
-                {pageTitle}
-              </h1>
-            </div>
+            <h1 className="text-lg font-bold leading-tight text-[#111827] sm:text-xl">
+              {pageTitle}
+            </h1>
           </div>
 
-          {/* User Profile Menu */}
+          {/* Notification Bell (Admin & Guard) + User Profile Menu */}
           <div className="flex items-center gap-2">
+            {userRole === "admin" || userRole === "staff" ? (
+              <NotificationBell />
+            ) : null}
             <div className="relative">
             <button
               type="button"
@@ -423,7 +416,7 @@ export function AppShell({
           aria-label="Mobile quick navigation"
           className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#E5E7EB] bg-white/98 shadow-[0_-2px_10px_rgba(16,24,40,0.06)] backdrop-blur lg:hidden"
         >
-          <div className="grid grid-cols-5 gap-0.5 px-1.5 py-1.5">
+          <div className={cn("grid gap-0.5 px-1.5 py-1.5", mobileGridClass)}>
             {mobileNavItems.map((item) => {
               const Icon = ICON_MAP[item.icon];
               const effectivePath = pendingHref ?? pathname;

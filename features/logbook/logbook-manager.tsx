@@ -34,6 +34,7 @@ import {
 } from "@/components/ui/table";
 import { ToastBanner } from "@/components/ui/toast-banner";
 import { formatDistanceKm } from "@/lib/geo";
+import { formatPhDateTime } from "@/lib/time";
 import type { LogbookOverviewData } from "@/services/logbook.service";
 
 type LogbookTab = "resident" | "guest" | "history" | "exports";
@@ -249,44 +250,33 @@ export function LogbookManager({
   });
 
   return (
-    <div className="space-y-6">
-      {/* Header matching recommended Logbook layout */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
-            Logbook
-          </h2>
-          <p className="text-sm text-[#64748B]">
-            Manage resident and guest entry and exit records.
-          </p>
+    <div className="space-y-5">
+      {/* Clean Action Bar (Admin-only Export & Import — no redundant Logbook header) */}
+      {canExportAndDelete ? (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setShowImportPanel((prev) => !prev);
+              setShowExportPanel(false);
+            }}
+          >
+            <Upload className="h-4 w-4" />
+            <span>Import History</span>
+          </Button>
+          <Button
+            type="button"
+            onClick={() => {
+              setShowExportPanel((prev) => !prev);
+              setShowImportPanel(false);
+            }}
+          >
+            <Download className="h-4 w-4" />
+            <span>Weekly Export</span>
+          </Button>
         </div>
-
-        {canExportAndDelete ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => {
-                setShowImportPanel((prev) => !prev);
-                setShowExportPanel(false);
-              }}
-            >
-              <Upload className="h-4 w-4" />
-              <span>Import History</span>
-            </Button>
-            <Button
-              type="button"
-              onClick={() => {
-                setShowExportPanel((prev) => !prev);
-                setShowImportPanel(false);
-              }}
-            >
-              <Download className="h-4 w-4" />
-              <span>Weekly Export</span>
-            </Button>
-          </div>
-        ) : null}
-      </div>
+      ) : null}
 
       {/* 3 Summary Cards */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -566,7 +556,7 @@ export function LogbookManager({
                     </TableCell>
                     <TableCell className="text-xs">
                       <div className="font-semibold text-[#111827]">
-                        {new Date(l.check_in_at).toLocaleString()}
+                        {formatPhDateTime(l.check_in_at)}
                       </div>
                       <div className="text-[#4B5563]">
                         {l.check_in_location_availability === "available" &&
@@ -579,7 +569,7 @@ export function LogbookManager({
                       {l.check_out_at ? (
                         <>
                           <div className="font-semibold text-[#111827]">
-                            {new Date(l.check_out_at).toLocaleString()}
+                            {formatPhDateTime(l.check_out_at)}
                           </div>
                           <div className="text-[#4B5563]">
                             {l.check_out_location_availability === "available" &&
@@ -671,12 +661,12 @@ export function LogbookManager({
                       Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
                     </TableCell>
                     <TableCell>{l.snapshot_purpose_of_visit}</TableCell>
-                    <TableCell className="text-xs">
-                      {new Date(l.check_in_at).toLocaleString()}
+                    <TableCell className="whitespace-nowrap text-xs font-semibold text-[#111827]">
+                      {formatPhDateTime(l.check_in_at)}
                     </TableCell>
-                    <TableCell className="text-xs">
+                    <TableCell className="whitespace-nowrap text-xs font-semibold text-[#111827]">
                       {l.check_out_at
-                        ? new Date(l.check_out_at).toLocaleString()
+                        ? formatPhDateTime(l.check_out_at)
                         : "—"}
                     </TableCell>
                     <TableCell className="text-xs">

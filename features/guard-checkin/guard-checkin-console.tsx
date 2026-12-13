@@ -24,7 +24,9 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { ToastBanner } from "@/components/ui/toast-banner";
+import { formatPhDateTime } from "@/lib/time";
 import type {
   GuardCheckInOutResult,
   GuardConsoleData,
@@ -46,7 +48,7 @@ export function GuardCheckInConsole({
   const router = useRouter();
   const [data, setData] = React.useState(initialData);
   const [activeTab, setActiveTab] = React.useState<"residents" | "guests">(
-    "residents",
+    "guests",
   );
   const [residentQuery, setResidentQuery] = React.useState("");
   const [guestQuery, setGuestQuery] = React.useState("");
@@ -254,26 +256,20 @@ export function GuardCheckInConsole({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight text-[#111827]">
-            Guard Check In / Check Out
-          </h2>
-          <p className="mt-1 text-sm font-medium text-[#4B5563]">
-            Record resident and guest entry or exit directly. No QR code is
-            required.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="success">
-            Residents Checked In: {checkedInResidentsCount}
-          </Badge>
-          <Badge variant="info">
-            Guests Checked In: {checkedInGuestsCount}
-          </Badge>
-        </div>
-      </div>
+      <PageHeaderHelp
+        title="Check In / Check Out"
+        helpText="Check in incoming guests by selecting their host resident, or check in residents who do not have a phone. All timestamps are recorded in Philippine Time (PHT)."
+        actions={
+          <>
+            <Badge variant="success">
+              Residents Inside: {checkedInResidentsCount}
+            </Badge>
+            <Badge variant="info">
+              Guests Inside: {checkedInGuestsCount}
+            </Badge>
+          </>
+        }
+      />
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
 
@@ -293,27 +289,15 @@ export function GuardCheckInConsole({
               </p>
               <p className="text-xs font-semibold text-[#4B5563]">
                 Method: Guard-Assisted · Guard: {lastResult.recordedByName} ·{" "}
-                {new Date(lastResult.recordedAt).toLocaleString()}
+                {formatPhDateTime(lastResult.recordedAt)}
               </p>
             </div>
           </div>
         </div>
       ) : null}
 
-      {/* Two Clear Mode Tabs (Hick's Law & Chunking) */}
+      {/* Two Clear Mode Tabs (Guests first for guard station) */}
       <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#D1D5DB] bg-white p-1.5 sm:inline-flex">
-        <button
-          type="button"
-          onClick={() => setActiveTab("residents")}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
-            activeTab === "residents"
-              ? "bg-[#15803D] text-white"
-              : "text-[#1F2937] hover:bg-[#F5F8F6]"
-          }`}
-        >
-          <Users className="h-4 w-4" aria-hidden="true" />
-          <span>Residents ({data.residents.length})</span>
-        </button>
         <button
           type="button"
           onClick={() => setActiveTab("guests")}
@@ -325,6 +309,18 @@ export function GuardCheckInConsole({
         >
           <UserCheck className="h-4 w-4" aria-hidden="true" />
           <span>Guests ({checkedInGuestsCount} Inside)</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("residents")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+            activeTab === "residents"
+              ? "bg-[#15803D] text-white"
+              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <Users className="h-4 w-4" aria-hidden="true" />
+          <span>Residents ({data.residents.length})</span>
         </button>
       </div>
 
@@ -382,7 +378,7 @@ export function GuardCheckInConsole({
                         {isInside && resident.openCheckInAt ? (
                           <p className="text-xs font-medium text-[#15803D]">
                             Checked in at{" "}
-                            {new Date(resident.openCheckInAt).toLocaleString()}
+                            {formatPhDateTime(resident.openCheckInAt)}
                           </p>
                         ) : null}
                       </div>
@@ -635,7 +631,7 @@ export function GuardCheckInConsole({
                           <p className="text-xs font-medium text-[#4B5563]">
                             Purpose: {visit.purposeOfVisit}
                             {visit.openCheckInAt
-                              ? ` · Checked in ${new Date(visit.openCheckInAt).toLocaleString()}`
+                              ? ` · Checked in ${formatPhDateTime(visit.openCheckInAt)}`
                               : ""}
                           </p>
                         </div>

@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, role, is_active, approval_status, full_name")
+    .select("id, role, is_active, approval_status, onboarding_completed, full_name")
     .eq("id", data.user.id)
     .maybeSingle();
 
@@ -88,8 +88,18 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const redirectTo =
+    profile.role === "homeowner"
+      ? profile.onboarding_completed === false
+        ? "/homeowner/setup"
+        : "/homeowner/dashboard"
+      : profile.role === "staff"
+        ? "/check-in"
+        : "/dashboard";
+
   return NextResponse.json({
     ok: true,
+    redirectTo,
     user: {
       id: profile.id,
       fullName: profile.full_name,

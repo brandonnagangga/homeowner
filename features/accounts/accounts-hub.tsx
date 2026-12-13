@@ -1,0 +1,703 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  Building2,
+  Copy,
+  ExternalLink,
+  KeyRound,
+  Plus,
+  ShieldCheck,
+  Users,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { PageHeaderHelp } from "@/components/ui/page-header-help";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ToastBanner } from "@/components/ui/toast-banner";
+import { formatPhDate } from "@/lib/time";
+import type { InvitationRecord } from "@/services/invitation.service";
+import type { ResidentListItem } from "@/services/resident.service";
+
+export interface AccountSummaryRow {
+  id: string;
+  full_name: string;
+  email: string;
+  role: string;
+  is_active: boolean;
+}
+
+export function AccountsHub({
+  initialInvitations,
+  initialAccounts,
+  initialResidents,
+}: {
+  initialInvitations: InvitationRecord[];
+  initialAccounts: AccountSummaryRow[];
+  initialResidents: ResidentListItem[];
+}) {
+  const router = useRouter();
+  const [activeTab, setActiveTab] = React.useState<
+    "homeowner" | "guard" | "directory"
+  >("homeowner");
+  const [invitations, setInvitations] = React.useState(initialInvitations);
+  const [accounts, setAccounts] = React.useState(initialAccounts);
+
+  // Invite Homeowner form
+  const [firstName, setFirstName] = React.useState("");
+  const [lastName, setLastName] = React.useState("");
+  const [buildingNo, setBuildingNo] = React.useState("");
+  const [unitNo, setUnitNo] = React.useState("");
+  const [creatingInvite, setCreatingInvite] = React.useState(false);
+
+  // Create Guard / Admin Account form
+  const [guardName, setGuardName] = React.useState("");
+  const [guardEmail, setGuardEmail] = React.useState("");
+  const [guardPassword, setGuardPassword] = React.useState("");
+  const [guardRole, setGuardRole] = React.useState<"staff" | "admin">("staff");
+  const [creatingGuard, setCreatingGuard] = React.useState(false);
+
+  const [feedback, setFeedback] = React.useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  function getRegistrationUrl(code: string): string {
+    const origin =
+      typeof window !== "undefined" ? window.location.origin : "";
+    return `${origin}/register?code=${encodeURIComponent(code)}`;
+  }
+
+  async function handleCopy(text: string, label: string) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setFeedback({ type: "success", text: `${label} copied.` });
+    } catch {
+      setFeedback({
+        type: "error",
+        text: `Unable to copy ${label.toLowerCase()}.`,
+      });
+    }
+  }
+
+  async function refreshAll() {
+    const [iRes, aRes] = await Promise.all([
+      fetch("/api/registrations/invite"),
+      fetch("/api/staff"),
+    ]);
+    if (iRes.ok) {
+      const json = (await iRes.json()) as { data: InvitationRecord[] };
+      setInvitations(json.data);
+    }
+    if (aRes.ok) {
+      const json = (await aRes.json()) as { data: AccountSummaryRow[] };
+      setAccounts(json.data);
+    }
+    router.refresh();
+  }
+
+  async function handleCreateInvite(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingInvite(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/registrations/invite", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ firstName, lastName, buildingNo, unitNo }),
+      });
+      const payload = (await res.json()) as {
+        data?: InvitationRecord;
+        error?: string;
+      };
+      if (!res.ok || !payload.data) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to create invite.",
+        });
+        return;
+      }
+      setFirstName("");
+      setLastName("");
+      setBuildingNo("");
+      setUnitNo("");
+      setFeedback({
+        type: "success",
+        text: `Invite ${payload.data.invitation_code} created. Copy and send the link to the homeowner.`,
+      });
+      await refreshAll();
+    } finally {
+      setCreatingInvite(false);
+    }
+  }
+
+  async function handleCreateGuard(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setCreatingGuard(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/staff", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fullName: guardName,
+          email: guardEmail,
+          password: guardPassword,
+          role: guardRole,
+        }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to create account.",
+        });
+        return;
+      }
+      setGuardName("");
+      setGuardEmail("");
+      setGuardPassword("");
+      setFeedback({
+        type: "success",
+        text:
+          guardRole === "staff"
+            ? "Guard account created. Ready to sign in immediately."
+            : "Administrator account created.",
+      });
+      await refreshAll();
+    } finally {
+      setCreatingGuard(false);
+    }
+  }
+
+  async function handleToggleAccount(account: AccountSummaryRow) {
+    const res = await fetch("/api/staff", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: account.id, isActive: !account.is_active }),
+    });
+    const payload = (await res.json()) as { error?: string };
+    if (!res.ok) {
+      setFeedback({
+        type: "error",
+        text: payload.error ?? "Unable to update account status.",
+      });
+      return;
+    }
+    setFeedback({
+      type: "success",
+      text: `${account.full_name} is now ${!account.is_active ? "active" : "inactive"}.`,
+    });
+    await refreshAll();
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeaderHelp
+        title="Register Account"
+        helpText="Invite homeowners with a single-use link (they set their own login and resident details without email verification) or create Guard accounts for Check In / Check Out."
+      />
+
+      <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
+
+      {/* 3 Clean Tabs */}
+      <div className="grid grid-cols-3 gap-2 rounded-xl border border-[#D1D5DB] bg-white p-1.5 sm:inline-flex">
+        <button
+          type="button"
+          onClick={() => setActiveTab("homeowner")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
+            activeTab === "homeowner"
+              ? "bg-[#15803D] text-white"
+              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <KeyRound className="h-4 w-4 shrink-0" />
+          <span>Invite Homeowner</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("guard")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
+            activeTab === "guard"
+              ? "bg-[#15803D] text-white"
+              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <ShieldCheck className="h-4 w-4 shrink-0" />
+          <span>Guard Account</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("directory")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors sm:text-sm ${
+            activeTab === "directory"
+              ? "bg-[#15803D] text-white"
+              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <Users className="h-4 w-4 shrink-0" />
+          <span>Directory ({accounts.length})</span>
+        </button>
+      </div>
+
+      {/* TAB 1: Invite Homeowner */}
+      {activeTab === "homeowner" ? (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Generate Homeowner Invite Link</CardTitle>
+              <CardDescription>
+                Homeowners open the link, set their email and password, complete
+                their information, and enter their account immediately.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form
+                onSubmit={handleCreateInvite}
+                className="grid gap-4 sm:grid-cols-5 sm:items-end"
+              >
+                <div className="space-y-1.5">
+                  <Label htmlFor="acc-first" required>
+                    First Name
+                  </Label>
+                  <Input
+                    id="acc-first"
+                    value={firstName}
+                    onChange={(e) => setFirstName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="acc-last" required>
+                    Last Name
+                  </Label>
+                  <Input
+                    id="acc-last"
+                    value={lastName}
+                    onChange={(e) => setLastName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="acc-bldg" required>
+                    Building No.
+                  </Label>
+                  <Input
+                    id="acc-bldg"
+                    placeholder="e.g., 1"
+                    value={buildingNo}
+                    onChange={(e) => setBuildingNo(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="acc-unit" required>
+                    Unit No.
+                  </Label>
+                  <Input
+                    id="acc-unit"
+                    placeholder="e.g., 204"
+                    value={unitNo}
+                    onChange={(e) => setUnitNo(e.target.value)}
+                    required
+                  />
+                </div>
+                <Button type="submit" disabled={creatingInvite}>
+                  <Plus className="h-4 w-4" />
+                  <span>{creatingInvite ? "Creating..." : "Generate"}</span>
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {invitations.length === 0 ? (
+            <EmptyState
+              icon={KeyRound}
+              title="No invites issued yet"
+              description="Generate a homeowner invite link above to get started."
+            />
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle>Issued Homeowner Invites ({invitations.length})</CardTitle>
+              </CardHeader>
+              <CardContent className="p-0">
+                <div className="divide-y divide-[#E5E7EB] md:hidden">
+                  {invitations.map((inv) => (
+                    <div key={inv.id} className="space-y-3 p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <p className="text-base font-bold text-[#111827]">
+                            {inv.homeowner_full_name}
+                          </p>
+                          <p className="text-xs font-semibold text-[#4B5563]">
+                            Building {inv.building_no} · Unit {inv.unit_no}
+                          </p>
+                        </div>
+                        <Badge
+                          variant={
+                            inv.status === "active"
+                              ? "success"
+                              : inv.status === "used"
+                                ? "info"
+                                : "neutral"
+                          }
+                          className="capitalize"
+                        >
+                          {inv.status}
+                        </Badge>
+                      </div>
+                      <div className="flex items-center justify-between rounded-lg border border-[#D1D5DB] bg-[#F5F8F6] px-3 py-2">
+                        <span className="font-mono text-sm font-bold text-[#15803D]">
+                          {inv.invitation_code}
+                        </span>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() =>
+                            handleCopy(inv.invitation_code, "Invite code")
+                          }
+                        >
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Copy Code</span>
+                        </Button>
+                      </div>
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-[#4B5563]">
+                          Expires {formatPhDate(inv.expires_at)}
+                        </span>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() =>
+                              handleCopy(
+                                getRegistrationUrl(inv.invitation_code),
+                                "Invite link",
+                              )
+                            }
+                          >
+                            <Copy className="h-3.5 w-3.5" />
+                            <span>Copy Link</span>
+                          </Button>
+                          <Button asChild size="sm">
+                            <a
+                              href={`/register?code=${encodeURIComponent(inv.invitation_code)}`}
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                              <span>Open</span>
+                            </a>
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="hidden md:block">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Code</TableHead>
+                        <TableHead>Homeowner</TableHead>
+                        <TableHead>Property</TableHead>
+                        <TableHead>Invite Link</TableHead>
+                        <TableHead>Expires</TableHead>
+                        <TableHead>Status</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {invitations.map((inv) => (
+                        <TableRow key={inv.id}>
+                          <TableCell className="whitespace-nowrap font-mono font-bold text-[#15803D]">
+                            {inv.invitation_code}
+                          </TableCell>
+                          <TableCell className="font-semibold">
+                            {inv.homeowner_full_name}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            Building {inv.building_no} · Unit {inv.unit_no}
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap">
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                onClick={() =>
+                                  handleCopy(
+                                    getRegistrationUrl(inv.invitation_code),
+                                    "Invite link",
+                                  )
+                                }
+                              >
+                                <Copy className="h-3.5 w-3.5" />
+                                <span>Copy Link</span>
+                              </Button>
+                              <Button asChild size="sm" variant="secondary">
+                                <a
+                                  href={`/register?code=${encodeURIComponent(inv.invitation_code)}`}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                >
+                                  <ExternalLink className="h-3.5 w-3.5" />
+                                  <span>Open</span>
+                                </a>
+                              </Button>
+                            </div>
+                          </TableCell>
+                          <TableCell className="whitespace-nowrap text-xs text-[#4B5563]">
+                            {formatPhDate(inv.expires_at)}
+                          </TableCell>
+                          <TableCell>
+                            <Badge
+                              variant={
+                                inv.status === "active"
+                                  ? "success"
+                                  : inv.status === "used"
+                                    ? "info"
+                                    : "neutral"
+                              }
+                              className="capitalize"
+                            >
+                              {inv.status}
+                            </Badge>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+      ) : null}
+
+      {/* TAB 2: Create Guard / Admin Account */}
+      {activeTab === "guard" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Create Guard Account</CardTitle>
+            <CardDescription>
+              Guard accounts only have access to Check In / Out (for Guests and
+              Residents without a phone) and read-only Logbook monitoring.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              onSubmit={handleCreateGuard}
+              className="grid gap-4 sm:grid-cols-2"
+            >
+              <div className="space-y-1.5">
+                <Label htmlFor="g-name" required>
+                  Full Name
+                </Label>
+                <Input
+                  id="g-name"
+                  placeholder="e.g., Guard Mario Santos"
+                  value={guardName}
+                  onChange={(e) => setGuardName(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="g-role" required>
+                  Account Role
+                </Label>
+                <select
+                  id="g-role"
+                  value={guardRole}
+                  onChange={(e) =>
+                    setGuardRole(e.target.value as "staff" | "admin")
+                  }
+                  className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827]"
+                >
+                  <option value="staff">Guard (Check In / Out + Logbook)</option>
+                  <option value="admin">Administrator</option>
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="g-email" required>
+                  Email Address
+                </Label>
+                <Input
+                  id="g-email"
+                  type="email"
+                  placeholder="guard@association.com"
+                  value={guardEmail}
+                  onChange={(e) => setGuardEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="g-pass" required>
+                  Password
+                </Label>
+                <Input
+                  id="g-pass"
+                  type="password"
+                  minLength={8}
+                  placeholder="At least 8 characters"
+                  value={guardPassword}
+                  onChange={(e) => setGuardPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <Button type="submit" disabled={creatingGuard}>
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>
+                    {creatingGuard
+                      ? "Creating Account..."
+                      : "Create Account"}
+                  </span>
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* TAB 3: Directory (Accounts + Homeowner-Registered Residents Read-Only) */}
+      {activeTab === "directory" ? (
+        <div className="space-y-6">
+          <Card>
+            <CardHeader>
+              <CardTitle>Registered Accounts ({accounts.length})</CardTitle>
+            </CardHeader>
+            <CardContent className="p-0">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Name</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {accounts.map((acc) => (
+                    <TableRow key={acc.id}>
+                      <TableCell className="font-semibold">
+                        {acc.full_name}
+                      </TableCell>
+                      <TableCell className="text-xs text-[#4B5563]">
+                        {acc.email}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="neutral" className="capitalize">
+                          {acc.role === "staff" ? "Guard" : acc.role}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={acc.is_active ? "success" : "error"}>
+                          {acc.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => handleToggleAccount(acc)}
+                        >
+                          {acc.is_active ? "Deactivate" : "Activate"}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2">
+                <Building2 className="h-5 w-5 text-[#15803D]" />
+                <CardTitle>
+                  Household Residents ({initialResidents.length})
+                </CardTitle>
+              </div>
+              <CardDescription>
+                Residents are registered and maintained by their homeowners.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="p-0">
+              {initialResidents.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    icon={Users}
+                    title="No residents registered yet"
+                    description="Residents will appear here after homeowners complete their account setup."
+                  />
+                </div>
+              ) : (
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Resident</TableHead>
+                      <TableHead>Property</TableHead>
+                      <TableHead>Homeowner</TableHead>
+                      <TableHead>Status</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {initialResidents.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell className="font-semibold">
+                          <div>{r.fullName}</div>
+                          <div className="text-xs font-normal text-[#4B5563]">
+                            {r.relationship_to_owner}
+                          </div>
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          Building {r.buildingNo} · Unit {r.unitNo}
+                        </TableCell>
+                        <TableCell>{r.homeownerName}</TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={
+                              r.status === "active" ? "success" : "neutral"
+                            }
+                            className="capitalize"
+                          >
+                            {r.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+    </div>
+  );
+}

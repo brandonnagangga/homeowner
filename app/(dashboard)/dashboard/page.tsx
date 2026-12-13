@@ -7,8 +7,8 @@ import {
   Home,
   LogIn,
   LogOut,
-  ScanLine,
   UserCheck,
+  UserPlus,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -21,6 +21,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { ActivityChart } from "@/features/dashboard/activity-chart";
 import { getDashboardSummary } from "@/services/dashboard.service";
 
@@ -67,32 +68,27 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-6">
-      {/* Page Intro & Quick Actions */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
-            Dashboard
-          </h2>
-          <p className="text-sm text-[#64748B]">
-            Monitor recorded resident and guest check-in and check-out activity.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <Button asChild>
-            <Link href="/check-in">
-              <ScanLine className="h-4 w-4" aria-hidden="true" />
-              <span>Guard Check In / Out</span>
-            </Link>
-          </Button>
-          <Button asChild variant="secondary">
-            <Link href="/logbook">
-              <BookOpen className="h-4 w-4" aria-hidden="true" />
-              <span>Open Logbook</span>
-            </Link>
-          </Button>
-        </div>
-      </div>
+      {/* Clean Page Header with ? Help Icon */}
+      <PageHeaderHelp
+        title="Dashboard"
+        helpText="Monitor live resident and guest check-in and check-out totals and recent activity in Philippine Time."
+        actions={
+          <>
+            <Button asChild>
+              <Link href="/accounts">
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Register Account</span>
+              </Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href="/logbook">
+                <BookOpen className="h-4 w-4" aria-hidden="true" />
+                <span>Open Logbook</span>
+              </Link>
+            </Button>
+          </>
+        }
+      />
 
       {/* Summary Cards */}
       <section

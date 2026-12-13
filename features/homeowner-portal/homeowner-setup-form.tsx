@@ -1,0 +1,337 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import { Building2, CheckCircle2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ToastBanner } from "@/components/ui/toast-banner";
+import type { HomeownerPortalContext } from "@/services/homeowner-portal.service";
+
+export function HomeownerSetupForm({
+  context,
+}: {
+  context: HomeownerPortalContext;
+}) {
+  const router = useRouter();
+  const nameParts = context.homeownerName.trim().split(/\s+/);
+  const [firstName, setFirstName] = React.useState(nameParts[0] ?? "");
+  const [middleName, setMiddleName] = React.useState("");
+  const [lastName, setLastName] = React.useState(
+    nameParts.slice(1).join(" ") || "",
+  );
+  const [suffix, setSuffix] = React.useState("");
+  const [relationshipToOwner, setRelationshipToOwner] = React.useState("Owner");
+  const [dateOfBirth, setDateOfBirth] = React.useState("");
+  const [gender, setGender] = React.useState("");
+  const [civilStatus, setCivilStatus] = React.useState("");
+  const [mobileNumber, setMobileNumber] = React.useState("");
+  const [companyName, setCompanyName] = React.useState("");
+  const [position, setPosition] = React.useState("");
+  const [workAddress, setWorkAddress] = React.useState("");
+
+  const [emergencyFirstName, setEmergencyFirstName] = React.useState("");
+  const [emergencyLastName, setEmergencyLastName] = React.useState("");
+  const [emergencyContactNumber, setEmergencyContactNumber] =
+    React.useState("");
+  const [emergencyRelationship, setEmergencyRelationship] = React.useState("");
+
+  const [saving, setSaving] = React.useState(false);
+  const [feedback, setFeedback] = React.useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  const unitId = context.units[0]?.unitId ?? "";
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!unitId) {
+      setFeedback({
+        type: "error",
+        text: "No unit is assigned to your account yet. Contact the administrator.",
+      });
+      return;
+    }
+
+    setSaving(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/homeowner/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          unitId,
+          relationshipToOwner,
+          firstName,
+          middleName,
+          lastName,
+          suffix,
+          dateOfBirth,
+          gender,
+          civilStatus,
+          mobileNumber,
+          companyName,
+          position,
+          workAddress,
+          emergencyFirstName,
+          emergencyLastName,
+          emergencyContactNumber,
+          emergencyRelationship,
+        }),
+      });
+      const payload = (await res.json()) as {
+        ok?: boolean;
+        redirectTo?: string;
+        error?: string;
+      };
+      if (!res.ok || !payload.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to save your information.",
+        });
+        return;
+      }
+
+      router.push(payload.redirectTo ?? "/homeowner/dashboard");
+      router.refresh();
+    } catch {
+      setFeedback({ type: "error", text: "Network error. Try again." });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-6">
+      <div className="space-y-1">
+        <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#15803D]">
+          <span>Step 2 of 2</span>
+          <span>·</span>
+          <span>Setup Information</span>
+        </div>
+        <h2 className="text-2xl font-bold tracking-tight text-[#111827]">
+          Complete Your Resident Information
+        </h2>
+      </div>
+
+      <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
+
+      {/* Assigned Property Banner */}
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/50 px-4 py-3">
+        <div className="flex items-center gap-2 text-sm font-bold text-[#15803D]">
+          <Building2 className="h-4 w-4" />
+          <span>
+            Assigned Property: Building {context.buildingNo} · Unit{" "}
+            {context.unitNo}
+          </span>
+        </div>
+        <Badge variant="success">Verified by Invite</Badge>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle>Personal Information</CardTitle>
+            <CardDescription>
+              You can also add more household members later in My Household.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="s-first" required>
+                First Name
+              </Label>
+              <Input
+                id="s-first"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-last" required>
+                Last Name
+              </Label>
+              <Input
+                id="s-last"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-middle">Middle Name</Label>
+              <Input
+                id="s-middle"
+                value={middleName}
+                onChange={(e) => setMiddleName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-suffix">Suffix</Label>
+              <Input
+                id="s-suffix"
+                placeholder="Jr., Sr., III"
+                value={suffix}
+                onChange={(e) => setSuffix(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-rel" required>
+                Relationship to Owner
+              </Label>
+              <Input
+                id="s-rel"
+                value={relationshipToOwner}
+                onChange={(e) => setRelationshipToOwner(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-mobile">Mobile Number</Label>
+              <Input
+                id="s-mobile"
+                placeholder="09XXXXXXXXX"
+                value={mobileNumber}
+                onChange={(e) => setMobileNumber(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-dob">Date of Birth</Label>
+              <Input
+                id="s-dob"
+                type="date"
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-gender">Gender</Label>
+              <select
+                id="s-gender"
+                value={gender}
+                onChange={(e) => setGender(e.target.value)}
+                className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm font-medium text-[#111827]"
+              >
+                <option value="">Select</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Prefer not to say">Prefer not to say</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-civil">Civil Status</Label>
+              <select
+                id="s-civil"
+                value={civilStatus}
+                onChange={(e) => setCivilStatus(e.target.value)}
+                className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm font-medium text-[#111827]"
+              >
+                <option value="">Select</option>
+                <option value="Single">Single</option>
+                <option value="Married">Married</option>
+                <option value="Widowed">Widowed</option>
+                <option value="Separated">Separated</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-company">Company Name</Label>
+              <Input
+                id="s-company"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-pos">Position</Label>
+              <Input
+                id="s-pos"
+                value={position}
+                onChange={(e) => setPosition(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5 sm:col-span-2">
+              <Label htmlFor="s-work">Work Address</Label>
+              <Input
+                id="s-work"
+                value={workAddress}
+                onChange={(e) => setWorkAddress(e.target.value)}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Emergency Contact</CardTitle>
+          </CardHeader>
+          <CardContent className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="s-em-first" required>
+                First Name
+              </Label>
+              <Input
+                id="s-em-first"
+                value={emergencyFirstName}
+                onChange={(e) => setEmergencyFirstName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-em-last" required>
+                Last Name
+              </Label>
+              <Input
+                id="s-em-last"
+                value={emergencyLastName}
+                onChange={(e) => setEmergencyLastName(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-em-phone" required>
+                Contact Number
+              </Label>
+              <Input
+                id="s-em-phone"
+                placeholder="09XXXXXXXXX"
+                value={emergencyContactNumber}
+                onChange={(e) => setEmergencyContactNumber(e.target.value)}
+                required
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="s-em-rel" required>
+                Relationship
+              </Label>
+              <Input
+                id="s-em-rel"
+                placeholder="Spouse, Parent, Sibling"
+                value={emergencyRelationship}
+                onChange={(e) => setEmergencyRelationship(e.target.value)}
+                required
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Button type="submit" size="lg" disabled={saving} className="w-full">
+          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+          <span>
+            {saving ? "Saving Information..." : "Save & Proceed to My Account"}
+          </span>
+        </Button>
+      </form>
+    </div>
+  );
+}

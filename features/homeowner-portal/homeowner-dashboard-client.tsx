@@ -15,11 +15,13 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { ToastBanner } from "@/components/ui/toast-banner";
 import {
   calculateHaversineDistanceKm,
   formatDistanceKm,
 } from "@/lib/geo";
+import { formatPhDateTime } from "@/lib/time";
 import type { HomeownerPortalContext } from "@/services/homeowner-portal.service";
 
 export function HomeownerDashboardClient({
@@ -210,17 +212,11 @@ export function HomeownerDashboardClient({
 
   return (
     <div className="mx-auto max-w-4xl space-y-6">
-      <div>
-        <p className="text-xs font-medium text-[#15803D]">
-          Building {context.buildingNo} · Unit {context.unitNo}
-        </p>
-        <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
-          {focusCheckInOnly ? "Check In / Check Out" : `Welcome, ${firstName}!`}
-        </h2>
-        <p className="text-sm text-[#64748B]">
-          Manage your entry, exit, household residents, and guests.
-        </p>
-      </div>
+      <PageHeaderHelp
+        eyebrow={`Building ${context.buildingNo} · Unit ${context.unitNo}`}
+        title={focusCheckInOnly ? "Check In / Check Out" : `Welcome, ${firstName}!`}
+        helpText="Turn on device location to check in or check out. Your distance from the set location is recorded in Philippine Time (PHT)."
+      />
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
 
@@ -328,15 +324,15 @@ export function HomeownerDashboardClient({
               </Card>
             </Link>
 
-            <Link href="/homeowner/guests" className="group block">
+            <Link href="/homeowner/logbook" className="group block">
               <Card className="transition-colors group-hover:border-[#15803D]/50">
                 <CardContent className="p-5">
                   <UserCheck className="h-5 w-5 text-[#15803D]" />
                   <p className="mt-3 font-bold text-[#111827]">
-                    My Guests ({context.guestVisits.length})
+                    My Logbook ({context.residentLogs.length + context.guestLogs.length})
                   </p>
                   <p className="text-xs font-medium text-[#4B5563]">
-                    Pre-register and view guests
+                    View personal and guest logs
                   </p>
                 </CardContent>
               </Card>
@@ -365,11 +361,14 @@ export function HomeownerDashboardClient({
                       className="flex items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
                     >
                       <div>
-                        <p className="text-sm font-medium text-[#1F2937]">
+                        <p className="text-sm font-semibold text-[#111827]">
                           {item.title}
                         </p>
-                        <p className="text-xs text-[#64748B]">
+                        <p className="text-xs font-medium text-[#4B5563]">
                           {item.subtitle}
+                        </p>
+                        <p className="text-[11px] font-medium text-[#6B7280]">
+                          {formatPhDateTime(item.timestamp)}
                         </p>
                       </div>
                       <Badge

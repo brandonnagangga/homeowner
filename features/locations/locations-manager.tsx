@@ -162,17 +162,7 @@ export function LocationsManager({
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
-        <div>
-          <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
-            Reference Locations
-          </h2>
-          <p className="text-sm text-[#64748B]">
-            Configure reference entrances and exits, adjust the reference
-            radius, and monitor check-in distances.
-          </p>
-        </div>
-
+      <div className="flex flex-wrap items-center justify-end gap-2">
         <Button
           type="button"
           onClick={() => setShowForm((prev) => !prev)}

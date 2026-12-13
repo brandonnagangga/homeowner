@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { Progress } from "@/components/ui/progress";
 import {
   Table,
@@ -30,6 +31,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { LocationsManager } from "@/features/locations/locations-manager";
+import type { LocationRecord } from "@/services/location.service";
 
 export interface SettingsPageData {
   settings: Record<string, string | number>;
@@ -68,11 +71,17 @@ export interface SettingsPageData {
   }>;
 }
 
-type SettingsTab = "general" | "data" | "staff" | "audit" | "privacy";
+type SettingsTab = "location" | "general" | "data" | "staff" | "audit" | "privacy";
 
-export function SettingsManager({ data }: { data: SettingsPageData }) {
+export function SettingsManager({
+  data,
+  initialLocations,
+}: {
+  data: SettingsPageData;
+  initialLocations: LocationRecord[];
+}) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = React.useState<SettingsTab>("general");
+  const [activeTab, setActiveTab] = React.useState<SettingsTab>("location");
   const [associationName, setAssociationName] = React.useState(
     String(data.settings.association_name ?? "Resident Portal"),
   );
@@ -130,23 +139,19 @@ export function SettingsManager({ data }: { data: SettingsPageData }) {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
-          Settings
-        </h2>
-        <p className="text-sm text-[#64748B]">
-          Configure system preferences, monitor database storage, and review
-          administrative audit logs.
-        </p>
-      </div>
+      <PageHeaderHelp
+        title="Settings"
+        helpText="Set the reference map location (e.g., Valley View) and radius, configure association preferences, monitor storage, and review audit logs."
+      />
 
       {/* Settings Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] pb-2">
         {(
           [
+            { id: "location", label: "Location Setup" },
             { id: "general", label: "General" },
             { id: "data", label: "Data Management" },
-            { id: "staff", label: "Staff Accounts" },
+            { id: "staff", label: "Accounts" },
             { id: "audit", label: `Audit Logs (${data.auditLogs.length})` },
             { id: "privacy", label: "Privacy & Security" },
           ] as const
@@ -157,14 +162,19 @@ export function SettingsManager({ data }: { data: SettingsPageData }) {
             onClick={() => setActiveTab(tab.id)}
             className={
               activeTab === tab.id
-                ? "rounded-lg bg-[#DCFCE7] px-3.5 py-2 text-sm font-medium text-[#15803D]"
-                : "rounded-lg px-3.5 py-2 text-sm text-[#64748B] hover:bg-white hover:text-[#1F2937]"
+                ? "rounded-lg bg-[#DCFCE7] px-3.5 py-2 text-sm font-bold text-[#15803D]"
+                : "rounded-lg px-3.5 py-2 text-sm font-semibold text-[#374151] hover:bg-white hover:text-[#111827]"
             }
           >
             {tab.label}
           </button>
         ))}
       </div>
+
+      {/* Location Setup Tab */}
+      {activeTab === "location" ? (
+        <LocationsManager initialLocations={initialLocations} />
+      ) : null}
 
       {/* General Tab */}
       {activeTab === "general" ? (

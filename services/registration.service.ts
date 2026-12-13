@@ -4,11 +4,14 @@ import {
   getPreviewStore,
   type PreviewHomeownerRegistrationRow,
 } from "@/lib/dev-preview-store";
-import { getPublicEnv, isSupabaseConfigured } from "@/lib/env";
+import { isSupabaseConfigured } from "@/lib/env";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   assignUnitOwner,
+  createBuilding,
   createHomeowner,
+  createUnit,
   ServiceError,
 } from "@/services/property.service";
 import type {
@@ -24,47 +27,81 @@ function isPreviewModeActive(): boolean {
 
 export async function registerHomeownerAccount(
   input: RegisterHomeownerInput,
-): Promise<{ id: string; email: string; approvalStatus: "pending" }> {
+): Promise<{
+  id: string;
+  email: string;
+  homeownerId: string;
+  approvalStatus: "approved";
+  onboardingCompleted: false;
+}> {
   const fullName = `${input.firstName} ${input.lastName}`.trim();
+  const normalizedEmail = input.email.toLowerCase();
   const now = new Date().toISOString();
 
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
-    const exists = store.homeownerRegistrations.some(
-      (r) => r.email.toLowerCase() === input.email.toLowerCase(),
+    const exists = store.staffAccounts.some(
+      (r) => r.email.toLowerCase() === normalizedEmail,
     );
     if (exists) {
       throw new ServiceError(
-        "An account with this email address already exists.",
+        "An account with this email address already exists. Sign in instead.",
         409,
       );
     }
 
+    // Ensure Building, Unit, Homeowner, and Unit Owner exist immediately
+    let bldg = store.buildings.find(
+      (b) => b.building_no.toLowerCase() === input.requestedBuildingNo.toLowerCase(),
+    );
+    if (!bldg) {
+      bldg = await createBuilding({ buildingNo: input.requestedBuildingNo });
+    }
+    let unit = store.units.find(
+      (u) =>
+        u.building_id === bldg.id &&
+        u.unit_no.toLowerCase() === input.requestedUnitNo.toLowerCase(),
+    );
+    if (!unit) {
+      unit = await createUnit({
+        buildingId: bldg.id,
+        unitNo: input.requestedUnitNo,
+      });
+    }
+
+    const homeowner = await createHomeowner({
+      firstName: input.firstName,
+      lastName: input.lastName,
+      email: normalizedEmail,
+      mobileNumber: input.mobileNumber || undefined,
+    });
+    await assignUnitOwner({ unitId: unit.id, homeownerId: homeowner.id });
+
     const id = crypto.randomUUID();
     store.homeownerRegistrations.unshift({
       id,
-      email: input.email.toLowerCase(),
+      email: normalizedEmail,
       full_name: fullName,
       first_name: input.firstName,
       last_name: input.lastName,
       mobile_number: input.mobileNumber || null,
       requested_building_no: input.requestedBuildingNo,
       requested_unit_no: input.requestedUnitNo,
-      approval_status: "pending",
-      homeowner_id: null,
-      reviewed_by: null,
-      reviewed_at: null,
+      approval_status: "approved",
+      homeowner_id: homeowner.id,
+      reviewed_by: "invitation_auto",
+      reviewed_at: now,
       created_at: now,
     });
 
     store.staffAccounts.push({
       id,
-      email: input.email.toLowerCase(),
+      email: normalizedEmail,
       full_name: fullName,
       role: "homeowner",
       is_active: true,
-      approval_status: "pending",
-      homeowner_id: null,
+      approval_status: "approved",
+      homeowner_id: homeowner.id,
       requested_building_no: input.requestedBuildingNo,
       requested_unit_no: input.requestedUnitNo,
       created_at: now,
@@ -72,55 +109,169 @@ export async function registerHomeownerAccount(
 
     store.auditLogs.unshift({
       id: crypto.randomUUID(),
-      actor_email: input.email.toLowerCase(),
-      action: "Homeowner Registration Submitted",
-      entity_type: "registration",
-      entity_id: id,
-      reason: `Requested Building ${input.requestedBuildingNo}, Unit ${input.requestedUnitNo}`,
+      actor_email: normalizedEmail,
+      action: "Homeowner Account Created",
+      entity_type: "homeowner",
+      entity_id: homeowner.homeowner_code,
+      reason: `Building ${input.requestedBuildingNo}, Unit ${input.requestedUnitNo} (via invitation)`,
       created_at: now,
     });
 
-    return { id, email: input.email.toLowerCase(), approvalStatus: "pending" };
+    return {
+      id,
+      email: normalizedEmail,
+      homeownerId: homeowner.id,
+      approvalStatus: "approved",
+      onboardingCompleted: false,
+    };
   }
 
-  const supabase = await createServerSupabaseClient();
-  const { appUrl } = getPublicEnv();
-  const { data, error } = await supabase.auth.signUp({
-    email: input.email,
-    password: input.password,
-    options: {
-      emailRedirectTo: `${appUrl.replace(/\/$/, "")}/login`,
-      data: {
+  // Live Supabase path: create confirmed user immediately (no email verification needed)
+  let adminClient;
+  try {
+    adminClient = createAdminSupabaseClient();
+  } catch {
+    throw new ServiceError(
+      "Server configuration incomplete: SUPABASE_SERVICE_ROLE_KEY is required for instant account creation.",
+      500,
+    );
+  }
+
+  const { data: created, error: createErr } =
+    await adminClient.auth.admin.createUser({
+      email: normalizedEmail,
+      password: input.password,
+      email_confirm: true,
+      user_metadata: {
         full_name: fullName,
         role: "homeowner",
         requested_building_no: input.requestedBuildingNo,
         requested_unit_no: input.requestedUnitNo,
       },
-    },
-  });
+    });
 
-  if (error || !data.user) {
+  if (createErr || !created.user) {
+    const msg = createErr?.message?.toLowerCase() ?? "";
+    if (msg.includes("already") || msg.includes("exists")) {
+      throw new ServiceError(
+        "An account with this email address already exists. Sign in instead.",
+        409,
+      );
+    }
     throw new ServiceError(
-      error?.message ?? "Unable to create homeowner account.",
+      createErr?.message ?? "Unable to create homeowner account.",
       400,
     );
   }
 
-  await supabase.from("profiles").upsert({
-    id: data.user.id,
-    email: input.email.toLowerCase(),
+  // Ensure Building & Unit exist
+  const { data: existingBldg } = await adminClient
+    .from("buildings")
+    .select("id")
+    .eq("building_no", input.requestedBuildingNo)
+    .maybeSingle();
+
+  let buildingId = existingBldg?.id as string | undefined;
+  if (!buildingId) {
+    const { data: newBldg } = await adminClient
+      .from("buildings")
+      .insert({
+        building_code: `BLDG-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
+        building_no: input.requestedBuildingNo,
+        status: "active",
+      })
+      .select("id")
+      .single();
+    buildingId = newBldg?.id as string | undefined;
+  }
+
+  let unitId: string | null = null;
+  if (buildingId) {
+    const { data: existingUnit } = await adminClient
+      .from("units")
+      .select("id")
+      .eq("building_id", buildingId)
+      .eq("unit_no", input.requestedUnitNo)
+      .maybeSingle();
+
+    if (existingUnit?.id) {
+      unitId = existingUnit.id as string;
+    } else {
+      const { data: newUnit } = await adminClient
+        .from("units")
+        .insert({
+          unit_code: `UNIT-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
+          building_id: buildingId,
+          unit_no: input.requestedUnitNo,
+          status: "active",
+        })
+        .select("id")
+        .single();
+      unitId = (newUnit?.id as string | undefined) ?? null;
+    }
+  }
+
+  // Create Homeowner master record & link to Unit
+  const { data: homeowner, error: ownerErr } = await adminClient
+    .from("homeowners")
+    .insert({
+      homeowner_code: `OWN-${crypto.randomBytes(3).toString("hex").toUpperCase()}`,
+      first_name: input.firstName,
+      last_name: input.lastName,
+      email: normalizedEmail,
+      mobile_number: input.mobileNumber || null,
+      status: "active",
+    })
+    .select("id")
+    .single();
+
+  if (ownerErr || !homeowner) {
+    throw new ServiceError("Unable to create homeowner profile record.", 500);
+  }
+
+  if (unitId) {
+    await adminClient
+      .from("unit_owners")
+      .update({ is_current: false, ownership_end_date: now.slice(0, 10) })
+      .eq("unit_id", unitId)
+      .eq("is_current", true);
+
+    await adminClient.from("unit_owners").insert({
+      unit_id: unitId,
+      homeowner_id: homeowner.id,
+      ownership_start_date: now.slice(0, 10),
+      is_current: true,
+    });
+  }
+
+  // Create approved profile with onboarding_completed = false so user goes straight to Setup Information
+  await adminClient.from("profiles").upsert({
+    id: created.user.id,
+    email: normalizedEmail,
     full_name: fullName,
     role: "homeowner",
     is_active: true,
-    approval_status: "pending",
+    approval_status: "approved",
+    onboarding_completed: false,
+    homeowner_id: homeowner.id,
     requested_building_no: input.requestedBuildingNo,
     requested_unit_no: input.requestedUnitNo,
+    approved_at: now,
+  });
+
+  // Automatically sign the homeowner in on the cookie-backed server client
+  const supabase = await createServerSupabaseClient();
+  await supabase.auth.signInWithPassword({
+    email: normalizedEmail,
+    password: input.password,
   });
 
   return {
-    id: data.user.id,
-    email: input.email.toLowerCase(),
-    approvalStatus: "pending",
+    id: created.user.id,
+    email: normalizedEmail,
+    homeownerId: homeowner.id as string,
+    approvalStatus: "approved",
+    onboardingCompleted: false,
   };
 }
 
