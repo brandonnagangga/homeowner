@@ -9,10 +9,12 @@ import {
   CheckCircle2,
   Home,
   KeyRound,
+  Loader2,
   UserPlus,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PagePreloader } from "@/components/ui/preloader";
 import {
   Card,
   CardContent,
@@ -43,6 +45,7 @@ function RegisterHomeownerContent() {
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [submitting, setSubmitting] = React.useState(false);
+  const [redirecting, setRedirecting] = React.useState(false);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
 
   const verifyCodeValue = React.useCallback(async (codeToVerify: string) => {
@@ -147,21 +150,25 @@ function RegisterHomeownerContent() {
         setErrorMessage(
           payload.error ?? "Unable to create homeowner account.",
         );
+        setSubmitting(false);
         return;
       }
 
+      setRedirecting(true);
       // Proceed directly to Step 2: Setup Information (no email verification needed)
       router.push(payload.redirectTo ?? "/homeowner/setup");
       router.refresh();
     } catch {
       setErrorMessage("Network error. Try again.");
-    } finally {
       setSubmitting(false);
     }
   }
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F5F8F6] px-4 py-10">
+      {redirecting ? (
+        <PagePreloader label="Opening account setup..." fullScreen />
+      ) : null}
       <Card className="w-full max-w-md">
         <CardHeader className="items-center text-center">
           <div className="mb-2 flex h-12 w-12 items-center justify-center rounded-xl bg-[#DCFCE7] text-[#15803D]">
@@ -282,10 +289,18 @@ function RegisterHomeownerContent() {
                 />
               </div>
 
-              <Button type="submit" disabled={submitting} className="w-full">
-                <UserPlus className="h-4 w-4" aria-hidden="true" />
+              <Button
+                type="submit"
+                disabled={submitting || redirecting}
+                className="w-full"
+              >
+                {submitting || redirecting ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <UserPlus className="h-4 w-4" aria-hidden="true" />
+                )}
                 <span>
-                  {submitting
+                  {submitting || redirecting
                     ? "Creating Account..."
                     : "Create Account & Continue"}
                 </span>

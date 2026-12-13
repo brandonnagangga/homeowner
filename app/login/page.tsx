@@ -3,8 +3,9 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Building2, Lock } from "lucide-react";
+import { AlertCircle, Building2, Loader2, Lock } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PagePreloader } from "@/components/ui/preloader";
 import {
   Card,
   CardContent,
@@ -21,6 +22,7 @@ export default function LoginPage() {
   const [password, setPassword] = React.useState("");
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
+  const [redirecting, setRedirecting] = React.useState(false);
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -43,9 +45,11 @@ export default function LoginPage() {
 
       if (!response.ok || !payload.ok) {
         setErrorMessage(payload.error ?? "Unable to sign in. Check your login details.");
+        setSubmitting(false);
         return;
       }
 
+      setRedirecting(true);
       const target =
         payload.redirectTo ??
         (payload.user?.role === "homeowner"
@@ -57,13 +61,13 @@ export default function LoginPage() {
       router.refresh();
     } catch {
       setErrorMessage("Network error. Try again.");
-    } finally {
       setSubmitting(false);
     }
   }
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F5F8F6] px-4 py-10">
+      {redirecting ? <PagePreloader label="Signing you in..." fullScreen /> : null}
       <div className="mb-6 flex items-center gap-3">
         <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#15803D] text-white">
           <Building2 className="h-6 w-6" aria-hidden="true" />
@@ -138,9 +142,19 @@ export default function LoginPage() {
               />
             </div>
 
-            <Button type="submit" className="w-full" disabled={submitting}>
-              <Lock className="h-4 w-4" aria-hidden="true" />
-              <span>{submitting ? "Signing In..." : "Sign In"}</span>
+            <Button
+              type="submit"
+              className="w-full"
+              disabled={submitting || redirecting}
+            >
+              {submitting || redirecting ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Lock className="h-4 w-4" aria-hidden="true" />
+              )}
+              <span>
+                {submitting || redirecting ? "Signing In..." : "Sign In"}
+              </span>
             </Button>
 
             <div className="border-t border-[#E5E7EB] pt-3 text-center text-xs text-[#64748B]">

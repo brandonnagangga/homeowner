@@ -22,6 +22,7 @@ import {
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PagePreloader } from "@/components/ui/preloader";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
 import type { StaffRole } from "@/types";
@@ -267,12 +268,21 @@ export function AppShell({
         )}
       >
         {pendingHref ? (
-          <div
-            className="fixed inset-x-0 top-0 z-50 h-0.5 bg-[#DCFCE7]"
-            aria-hidden="true"
-          >
-            <div className="h-full w-1/2 animate-pulse bg-[#15803D]" />
-          </div>
+          <>
+            <div
+              className="fixed inset-x-0 top-0 z-50 h-1 bg-[#DCFCE7]"
+              aria-hidden="true"
+            >
+              <div className="h-full w-2/3 animate-pulse bg-[#15803D]" />
+            </div>
+            <PagePreloader
+              label={`Opening ${getPageTitleForPath(pendingHref)}...`}
+              fullScreen={false}
+            />
+          </>
+        ) : null}
+        {signingOut ? (
+          <PagePreloader label="Signing out..." fullScreen />
         ) : null}
         {/* Top Header */}
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E5E7EB] bg-white px-4 sm:px-6">

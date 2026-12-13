@@ -2,9 +2,10 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Building2, CheckCircle2 } from "lucide-react";
+import { Building2, CheckCircle2, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PagePreloader } from "@/components/ui/preloader";
 import {
   Card,
   CardContent,
@@ -46,6 +47,7 @@ export function HomeownerSetupForm({
   const [emergencyRelationship, setEmergencyRelationship] = React.useState("");
 
   const [saving, setSaving] = React.useState(false);
+  const [redirecting, setRedirecting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -99,20 +101,24 @@ export function HomeownerSetupForm({
           type: "error",
           text: payload.error ?? "Unable to save your information.",
         });
+        setSaving(false);
         return;
       }
 
+      setRedirecting(true);
       router.push(payload.redirectTo ?? "/homeowner/dashboard");
       router.refresh();
     } catch {
       setFeedback({ type: "error", text: "Network error. Try again." });
-    } finally {
       setSaving(false);
     }
   }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
+      {redirecting ? (
+        <PagePreloader label="Opening your portal..." fullScreen />
+      ) : null}
       <div className="space-y-1">
         <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#15803D]">
           <span>Step 2 of 2</span>
@@ -325,10 +331,21 @@ export function HomeownerSetupForm({
           </CardContent>
         </Card>
 
-        <Button type="submit" size="lg" disabled={saving} className="w-full">
-          <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+        <Button
+          type="submit"
+          size="lg"
+          disabled={saving || redirecting}
+          className="w-full"
+        >
+          {saving || redirecting ? (
+            <Loader2 className="h-5 w-5 animate-spin" aria-hidden="true" />
+          ) : (
+            <CheckCircle2 className="h-5 w-5" aria-hidden="true" />
+          )}
           <span>
-            {saving ? "Saving Information..." : "Save & Proceed to My Account"}
+            {saving || redirecting
+              ? "Saving Information..."
+              : "Save & Proceed to My Account"}
           </span>
         </Button>
       </form>
