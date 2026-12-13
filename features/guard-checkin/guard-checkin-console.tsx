@@ -274,43 +274,64 @@ export function GuardCheckInConsole({
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
 
-      {/* Three Clear Mode Tabs */}
-      <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[#D1D5DB] bg-white p-1.5">
+      {/* Three Clear Mode Tabs (3 horizontal clickable cards on mobile, pill bar on desktop) */}
+      <div
+        role="tablist"
+        aria-label="Guard check-in modes"
+        className="grid w-full grid-cols-3 gap-2 sm:inline-flex sm:w-auto sm:gap-1.5 sm:rounded-xl sm:border sm:border-[#D1D5DB] sm:bg-white sm:p-1.5"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "guest_checkin"}
           onClick={() => setActiveTab("guest_checkin")}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+          className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center text-xs font-bold shadow-xs transition-all sm:min-h-[44px] sm:flex-row sm:gap-2 sm:rounded-lg sm:border-transparent sm:px-4 sm:py-2 sm:text-sm sm:shadow-none ${
             activeTab === "guest_checkin"
-              ? "bg-[#15803D] text-white"
-              : "text-[#111827] hover:bg-[#F5F8F6]"
+              ? "border-[#15803D] bg-[#15803D] text-white shadow-sm"
+              : "border-[#CBD5E1] bg-white text-[#111827] hover:border-[#15803D]/50 hover:bg-[#F5F8F6]"
           }`}
         >
-          <UserPlus className="h-4 w-4" aria-hidden="true" />
-          <span>Check In Guest</span>
+          <UserPlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="leading-tight sm:hidden">Check In</span>
+          <span className="hidden sm:inline">Check In Guest</span>
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "active_guests"}
           onClick={() => setActiveTab("active_guests")}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+          className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center text-xs font-bold shadow-xs transition-all sm:min-h-[44px] sm:flex-row sm:gap-2 sm:rounded-lg sm:border-transparent sm:px-4 sm:py-2 sm:text-sm sm:shadow-none ${
             activeTab === "active_guests"
-              ? "bg-[#15803D] text-white"
-              : "text-[#111827] hover:bg-[#F5F8F6]"
+              ? "border-[#15803D] bg-[#15803D] text-white shadow-sm"
+              : "border-[#CBD5E1] bg-white text-[#111827] hover:border-[#15803D]/50 hover:bg-[#F5F8F6]"
           }`}
         >
-          <UserCheck className="h-4 w-4" aria-hidden="true" />
-          <span>Checked-In Guests ({checkedInGuestsCount})</span>
+          <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="leading-tight sm:hidden">
+            Guests ({checkedInGuestsCount})
+          </span>
+          <span className="hidden sm:inline">
+            Checked-In Guests ({checkedInGuestsCount})
+          </span>
         </button>
         <button
           type="button"
+          role="tab"
+          aria-selected={activeTab === "residents"}
           onClick={() => setActiveTab("residents")}
-          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+          className={`flex min-h-[56px] flex-col items-center justify-center gap-1 rounded-xl border px-2 py-2.5 text-center text-xs font-bold shadow-xs transition-all sm:min-h-[44px] sm:flex-row sm:gap-2 sm:rounded-lg sm:border-transparent sm:px-4 sm:py-2 sm:text-sm sm:shadow-none ${
             activeTab === "residents"
-              ? "bg-[#15803D] text-white"
-              : "text-[#111827] hover:bg-[#F5F8F6]"
+              ? "border-[#15803D] bg-[#15803D] text-white shadow-sm"
+              : "border-[#CBD5E1] bg-white text-[#111827] hover:border-[#15803D]/50 hover:bg-[#F5F8F6]"
           }`}
         >
-          <Users className="h-4 w-4" aria-hidden="true" />
-          <span>Residents ({data.residents.length})</span>
+          <Users className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="leading-tight sm:hidden">
+            Residents ({data.residents.length})
+          </span>
+          <span className="hidden sm:inline">
+            Residents ({data.residents.length})
+          </span>
         </button>
       </div>
 
