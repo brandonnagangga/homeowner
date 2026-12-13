@@ -43,10 +43,10 @@ export async function POST(request: NextRequest) {
 
   if (
     context.profile.role === "homeowner" &&
-    context.profile.approval_status !== "approved"
+    context.profile.approval_status === "rejected"
   ) {
     return NextResponse.json(
-      { error: "Your account is pending administrator approval." },
+      { error: "Your account is not active. Contact the administrator." },
       { status: 403 },
     );
   }

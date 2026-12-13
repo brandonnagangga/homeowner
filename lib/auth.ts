@@ -90,9 +90,9 @@ export async function requireAuthenticatedContext(): Promise<AuthenticatedContex
   }
   if (
     context.profile.role === "homeowner" &&
-    context.profile.approval_status !== "approved"
+    context.profile.approval_status === "rejected"
   ) {
-    redirect("/pending-approval");
+    redirect("/login");
   }
   return context;
 }

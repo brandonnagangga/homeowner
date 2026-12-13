@@ -110,8 +110,8 @@ export default function LoginPage() {
         <CardHeader>
           <CardTitle className="text-xl">Sign In</CardTitle>
           <CardDescription>
-            Sign in with your administrator, staff, or approved homeowner
-            account. Guests do not need accounts.
+            Sign in with your administrator, guard, or homeowner account. Guests
+            do not need accounts.
           </CardDescription>
         </CardHeader>
         <CardContent>

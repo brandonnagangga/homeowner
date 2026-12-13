@@ -98,14 +98,12 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (profile.role === "homeowner" && profile.approval_status !== "approved") {
+  if (profile.role === "homeowner" && profile.approval_status === "rejected") {
     await supabase.auth.signOut();
     return NextResponse.json(
       {
         error:
-          profile.approval_status === "rejected"
-            ? "Your homeowner registration was rejected. Contact the administrator."
-            : "Your homeowner account is pending administrator approval.",
+          "Your homeowner account is not active. Contact the administrator.",
       },
       { status: 403 },
     );
