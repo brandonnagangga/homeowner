@@ -179,7 +179,7 @@ export function ReportsView({
       </div>
 
       {/* Report Selector */}
-      <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] pb-2">
+      <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[#D1D5DB] bg-white p-1.5">
         {(
           [
             {
@@ -210,8 +210,8 @@ export function ReportsView({
             onClick={() => setReportType(tab.id)}
             className={
               reportType === tab.id
-                ? "rounded-lg bg-[#DCFCE7] px-3.5 py-2 text-sm font-medium text-[#15803D]"
-                : "rounded-lg px-3.5 py-2 text-sm text-[#64748B] hover:bg-white hover:text-[#1F2937]"
+                ? "min-h-[40px] rounded-lg bg-[#15803D] px-3.5 py-2 text-sm font-bold text-white transition-colors"
+                : "min-h-[40px] rounded-lg px-3.5 py-2 text-sm font-bold text-[#111827] transition-colors hover:bg-[#F5F8F6]"
             }
           >
             {tab.label}

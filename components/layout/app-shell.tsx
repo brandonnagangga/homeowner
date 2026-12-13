@@ -167,7 +167,11 @@ export function AppShell({
             {!desktopCollapsed ? (
               <div className="leading-tight">
                 <span className="block text-base font-bold tracking-tight text-[#111827]">
-                  Resident
+                  {userRole === "admin"
+                    ? "Admin"
+                    : userRole === "staff"
+                      ? "Guard"
+                      : "Resident"}
                 </span>
                 <span className="block text-xs font-bold text-[#15803D]">
                   Portal

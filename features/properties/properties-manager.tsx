@@ -371,8 +371,8 @@ export function PropertiesManager({
       {/* Tabs */}
       <div
         role="tablist"
-        aria-label="Property sections"
-        className="flex items-center gap-2 border-b border-[#E5E7EB] pb-2"
+        aria-label="Building and unit sections"
+        className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[#D1D5DB] bg-white p-1.5"
       >
         <button
           type="button"
@@ -381,8 +381,8 @@ export function PropertiesManager({
           onClick={() => setActiveTab("buildings")}
           className={
             activeTab === "buildings"
-              ? "inline-flex items-center gap-2 rounded-lg bg-[#DCFCE7] px-4 py-2 text-sm font-medium text-[#15803D]"
-              : "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm text-[#64748B] hover:bg-white hover:text-[#1F2937]"
+              ? "inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#15803D] px-4 py-2 text-sm font-bold text-white transition-colors"
+              : "inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-[#111827] transition-colors hover:bg-[#F5F8F6]"
           }
         >
           <Building2 className="h-4 w-4" />
@@ -396,8 +396,8 @@ export function PropertiesManager({
           onClick={() => setActiveTab("units")}
           className={
             activeTab === "units"
-              ? "inline-flex items-center gap-2 rounded-lg bg-[#DCFCE7] px-4 py-2 text-sm font-medium text-[#15803D]"
-              : "inline-flex items-center gap-2 rounded-lg px-4 py-2 text-sm text-[#64748B] hover:bg-white hover:text-[#1F2937]"
+              ? "inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#15803D] px-4 py-2 text-sm font-bold text-white transition-colors"
+              : "inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-[#111827] transition-colors hover:bg-[#F5F8F6]"
           }
         >
           <DoorOpen className="h-4 w-4" />
