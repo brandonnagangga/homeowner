@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { requireApiPermission } from "@/lib/api-auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { generateWeeklyExcelExport } from "@/services/logbook.service";
 import { ServiceError } from "@/services/property.service";
 
@@ -13,6 +14,18 @@ const weeklyExportSchema = z.object({
 export async function POST(request: NextRequest) {
   const auth = await requireApiPermission("exports:manage");
   if (!auth.ok) return auth.response;
+
+  const rate = checkRateLimit(
+    `export:${auth.context.profile.id}`,
+    10,
+    15 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many export requests. Wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
 
   let body: unknown;
   try {

@@ -5,6 +5,7 @@ import { requireApiPermission } from "@/lib/api-auth";
 import { isSetupPreviewAllowed } from "@/lib/auth";
 import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 
@@ -49,6 +50,18 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   const auth = await requireApiPermission("staff:manage");
   if (!auth.ok) return auth.response;
+
+  const rate = checkRateLimit(
+    `staff-create:${auth.context.profile.id}`,
+    20,
+    15 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many account creation requests. Wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
 
   const body = await request.json().catch(() => null);
   const parsed = createStaffSchema.safeParse(body);

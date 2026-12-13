@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { getCurrentSessionProfile, PREVIEW_HOMEOWNER_ID } from "@/lib/auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { processHomeownerSelfCheckInOut } from "@/services/homeowner-portal.service";
 import { ServiceError } from "@/services/property.service";
 
@@ -47,6 +48,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "Your account is pending administrator approval." },
       { status: 403 },
+    );
+  }
+
+  const rate = checkRateLimit(
+    `homeowner-checkin:${homeownerId}`,
+    20,
+    15 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many check-in/out requests. Wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
     );
   }
 

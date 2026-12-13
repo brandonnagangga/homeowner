@@ -1,11 +1,24 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireApiPermission } from "@/lib/api-auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 import { importHistoricalExcelWorkbook } from "@/services/logbook.service";
 import { ServiceError } from "@/services/property.service";
 
 export async function POST(request: NextRequest) {
   const auth = await requireApiPermission("history:import");
   if (!auth.ok) return auth.response;
+
+  const rate = checkRateLimit(
+    `import:${auth.context.profile.id}`,
+    10,
+    15 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many import requests. Wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
 
   const formData = await request.formData().catch(() => null);
   const file = formData?.get("file");

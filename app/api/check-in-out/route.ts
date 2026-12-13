@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireApiPermission } from "@/lib/api-auth";
+import { checkRateLimit } from "@/lib/rate-limit";
 import {
   getGuardConsoleData,
   processGuardCheckInOrOut,
@@ -18,6 +19,18 @@ export async function GET() {
 export async function POST(request: Request) {
   const auth = await requireApiPermission("checkin:guard_assist");
   if (!auth.ok) return auth.response;
+
+  const rate = checkRateLimit(
+    `guard-checkin:${auth.context.profile.id}`,
+    60,
+    60 * 1000,
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many check-in/out requests. Wait a moment and try again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
 
   try {
     const body = await request.json();

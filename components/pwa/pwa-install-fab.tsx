@@ -103,8 +103,8 @@ export function PwaInstallFab() {
 
   return (
     <>
-      {/* Bottom-Right Floating Install App Button */}
-      <div className="fixed right-4 bottom-20 z-40 flex items-center gap-1 rounded-full border border-[#15803D]/20 bg-[#15803D] p-1 text-white shadow-lg lg:bottom-6">
+      {/* Compact Bottom-Right Floating Install App Button */}
+      <div className="fixed right-3 bottom-20 z-40 flex items-center gap-0.5 rounded-full border border-[#15803D]/20 bg-[#15803D] p-1 text-white shadow-lg lg:right-5 lg:bottom-6">
         <Button
           type="button"
           size="sm"
@@ -114,10 +114,10 @@ export function PwaInstallFab() {
             }
             setDialogOpen(true);
           }}
-          className="h-9 rounded-full bg-[#15803D] px-3.5 text-white hover:bg-[#166534]"
+          className="h-8 rounded-full bg-[#15803D] px-3 text-xs font-bold text-white hover:bg-[#166534]"
         >
-          <Download className="h-4 w-4" aria-hidden="true" />
-          <span>Install App</span>
+          <Download className="h-3.5 w-3.5" aria-hidden="true" />
+          <span>Install</span>
         </Button>
         <button
           type="button"

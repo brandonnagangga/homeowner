@@ -466,40 +466,66 @@ export function MyResidentsManager({
             />
           ) : (
             <Card>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Relationship</TableHead>
-                    <TableHead>Property</TableHead>
-                    <TableHead>Status</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {context.residents.map((r) => (
-                    <TableRow key={r.id}>
-                      <TableCell className="font-semibold">
-                        <div>{r.fullName}</div>
-                        <div className="font-mono text-xs text-[#4B5563]">
-                          {r.resident_code}
-                        </div>
-                      </TableCell>
-                      <TableCell>{r.relationship_to_owner}</TableCell>
-                      <TableCell className="whitespace-nowrap">
-                        Building {r.buildingNo} · Unit {r.unitNo}
-                      </TableCell>
-                      <TableCell>
-                        <Badge
-                          variant={r.status === "active" ? "success" : "neutral"}
-                          className="capitalize"
-                        >
-                          {r.status}
-                        </Badge>
-                      </TableCell>
+              <div className="divide-y divide-[#E5E7EB] md:hidden">
+                {context.residents.map((r) => (
+                  <div key={r.id} className="flex items-start justify-between gap-2 p-4">
+                    <div>
+                      <p className="text-sm font-bold text-[#111827]">
+                        {r.fullName}
+                      </p>
+                      <p className="text-xs font-semibold text-[#4B5563]">
+                        {r.relationship_to_owner} · Building {r.buildingNo} · Unit{" "}
+                        {r.unitNo}
+                      </p>
+                      <p className="font-mono text-[11px] text-[#6B7280]">
+                        {r.resident_code}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={r.status === "active" ? "success" : "neutral"}
+                      className="capitalize"
+                    >
+                      {r.status}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Relationship</TableHead>
+                      <TableHead>Property</TableHead>
+                      <TableHead>Status</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {context.residents.map((r) => (
+                      <TableRow key={r.id}>
+                        <TableCell className="font-semibold">
+                          <div>{r.fullName}</div>
+                          <div className="font-mono text-xs text-[#4B5563]">
+                            {r.resident_code}
+                          </div>
+                        </TableCell>
+                        <TableCell>{r.relationship_to_owner}</TableCell>
+                        <TableCell className="whitespace-nowrap">
+                          Building {r.buildingNo} · Unit {r.unitNo}
+                        </TableCell>
+                        <TableCell>
+                          <Badge
+                            variant={r.status === "active" ? "success" : "neutral"}
+                            className="capitalize"
+                          >
+                            {r.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </Card>
           )}
         </div>
@@ -604,40 +630,69 @@ export function MyResidentsManager({
             />
           ) : (
             <Card>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Plate Number</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Make & Model</TableHead>
-                    <TableHead>Color</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {context.vehicles.map((v) => (
-                    <TableRow key={v.id}>
-                      <TableCell className="whitespace-nowrap font-mono font-bold text-[#15803D]">
+              <div className="divide-y divide-[#E5E7EB] md:hidden">
+                {context.vehicles.map((v) => (
+                  <div key={v.id} className="flex items-center justify-between gap-2 p-4">
+                    <div>
+                      <p className="font-mono text-sm font-bold text-[#15803D]">
                         {v.plate_number}
-                      </TableCell>
-                      <TableCell>{v.vehicle_type}</TableCell>
-                      <TableCell>{v.make_model ?? "—"}</TableCell>
-                      <TableCell>{v.color ?? "—"}</TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => handleRemoveVehicle(v.id)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
-                          <span>Remove</span>
-                        </Button>
-                      </TableCell>
+                      </p>
+                      <p className="text-xs font-semibold text-[#111827]">
+                        {v.vehicle_type}
+                        {v.make_model ? ` · ${v.make_model}` : ""}
+                      </p>
+                      {v.color ? (
+                        <p className="text-xs text-[#4B5563]">Color: {v.color}</p>
+                      ) : null}
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleRemoveVehicle(v.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                      <span>Remove</span>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Plate Number</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Make & Model</TableHead>
+                      <TableHead>Color</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {context.vehicles.map((v) => (
+                      <TableRow key={v.id}>
+                        <TableCell className="whitespace-nowrap font-mono font-bold text-[#15803D]">
+                          {v.plate_number}
+                        </TableCell>
+                        <TableCell>{v.vehicle_type}</TableCell>
+                        <TableCell>{v.make_model ?? "—"}</TableCell>
+                        <TableCell>{v.color ?? "—"}</TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => handleRemoveVehicle(v.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                            <span>Remove</span>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </Card>
           )}
         </div>
@@ -746,40 +801,67 @@ export function MyResidentsManager({
             />
           ) : (
             <Card>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Pet Name</TableHead>
-                    <TableHead>Type</TableHead>
-                    <TableHead>Breed</TableHead>
-                    <TableHead>Color</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {context.pets.map((p) => (
-                    <TableRow key={p.id}>
-                      <TableCell className="font-semibold">
+              <div className="divide-y divide-[#E5E7EB] md:hidden">
+                {context.pets.map((p) => (
+                  <div key={p.id} className="flex items-center justify-between gap-2 p-4">
+                    <div>
+                      <p className="text-sm font-bold text-[#111827]">
                         {p.pet_name}
-                      </TableCell>
-                      <TableCell>{p.pet_type}</TableCell>
-                      <TableCell>{p.breed ?? "—"}</TableCell>
-                      <TableCell>{p.color ?? "—"}</TableCell>
-                      <TableCell className="text-right">
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => handleRemovePet(p.id)}
-                        >
-                          <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
-                          <span>Remove</span>
-                        </Button>
-                      </TableCell>
+                      </p>
+                      <p className="text-xs font-semibold text-[#4B5563]">
+                        {p.pet_type}
+                        {p.breed ? ` · ${p.breed}` : ""}
+                        {p.color ? ` · ${p.color}` : ""}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleRemovePet(p.id)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                      <span>Remove</span>
+                    </Button>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Pet Name</TableHead>
+                      <TableHead>Type</TableHead>
+                      <TableHead>Breed</TableHead>
+                      <TableHead>Color</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {context.pets.map((p) => (
+                      <TableRow key={p.id}>
+                        <TableCell className="font-semibold">
+                          {p.pet_name}
+                        </TableCell>
+                        <TableCell>{p.pet_type}</TableCell>
+                        <TableCell>{p.breed ?? "—"}</TableCell>
+                        <TableCell>{p.color ?? "—"}</TableCell>
+                        <TableCell className="text-right">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => handleRemovePet(p.id)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                            <span>Remove</span>
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </Card>
           )}
         </div>

@@ -412,10 +412,10 @@ export function AppShell({
         {/* Page Body (extra bottom padding on mobile for bottom nav bar + FAB) */}
         <main className="flex-1 p-4 pb-28 sm:p-6 lg:pb-8">{children}</main>
 
-        {/* Mobile-First Bottom Navigation Bar (Pareto + Fitts's Law: 5 crisp non-truncating targets) */}
+        {/* Mobile-First Bottom Navigation Bar (iPhone safe-area + Fitts's Law 48px targets) */}
         <nav
           aria-label="Mobile quick navigation"
-          className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#E5E7EB] bg-white/98 shadow-[0_-2px_10px_rgba(16,24,40,0.06)] backdrop-blur lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-30 border-t-2 border-[#E5E7EB] bg-white/98 pb-[env(safe-area-inset-bottom)] shadow-[0_-2px_10px_rgba(16,24,40,0.06)] backdrop-blur lg:hidden"
         >
           <div className={cn("grid gap-0.5 px-1.5 py-1.5", mobileGridClass)}>
             {mobileNavItems.map((item) => {

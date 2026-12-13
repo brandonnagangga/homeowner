@@ -530,99 +530,179 @@ export function LogbookManager({
           />
         ) : (
           <Card>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Resident</TableHead>
-                  <TableHead>Property</TableHead>
-                  <TableHead>Check-In</TableHead>
-                  <TableHead>Check-Out</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Duration</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredResidentLogs.map((l) => (
-                  <TableRow key={l.id}>
-                    <TableCell className="font-semibold">
-                      <div>{l.snapshot_resident_name}</div>
-                      <div className="font-mono text-xs text-[#4B5563]">
-                        {l.snapshot_resident_code}
-                      </div>
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <div className="font-semibold text-[#111827]">
+            {/* Mobile Card View (Zero Horizontal Scroll) */}
+            <div className="divide-y divide-[#E5E7EB] md:hidden">
+              {filteredResidentLogs.map((l) => (
+                <div key={l.id} className="space-y-2 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-[#111827]">
+                        {l.snapshot_resident_name}
+                      </p>
+                      <p className="font-semibold text-[#4B5563]">
+                        Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        l.entry_status === "checked_in" ? "success" : "neutral"
+                      }
+                    >
+                      {l.entry_status === "checked_in"
+                        ? "Checked In"
+                        : "Checked Out"}
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F5F8F6] p-2.5">
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase text-[#6B7280]">
+                        Check-In
+                      </span>
+                      <span className="font-semibold text-[#111827]">
                         {formatPhDateTime(l.check_in_at)}
-                      </div>
-                      <div className="text-[#4B5563]">
+                      </span>
+                      <span className="block text-[11px] text-[#4B5563]">
                         {l.check_in_location_availability === "available" &&
                         l.check_in_distance_km !== null
-                          ? `${formatDistanceKm(l.check_in_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_in_location}`
+                          ? `${formatDistanceKm(l.check_in_distance_km)} away`
                           : "Location unavailable"}
-                      </div>
-                    </TableCell>
-                    <TableCell className="text-xs">
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase text-[#6B7280]">
+                        Check-Out
+                      </span>
+                      <span className="font-semibold text-[#111827]">
+                        {l.check_out_at ? formatPhDateTime(l.check_out_at) : "—"}
+                      </span>
                       {l.check_out_at ? (
-                        <>
-                          <div className="font-semibold text-[#111827]">
-                            {formatPhDateTime(l.check_out_at)}
-                          </div>
-                          <div className="text-[#4B5563]">
-                            {l.check_out_location_availability === "available" &&
-                            l.check_out_distance_km !== null
-                              ? `${formatDistanceKm(l.check_out_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_out_location ?? "location"}`
-                              : "Location unavailable"}
-                          </div>
-                        </>
-                      ) : (
-                        "—"
-                      )}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <Badge
-                        variant={
-                          l.recording_method === "guard_assisted"
-                            ? "info"
-                            : "neutral"
-                        }
-                      >
-                        {l.recording_method === "guard_assisted"
-                          ? "Guard-Assisted"
-                          : "Self-Service"}
-                      </Badge>
-                      {l.recording_method === "guard_assisted" &&
-                      l.recorded_by_name ? (
-                        <div className="mt-1 font-medium text-[#4B5563]">
-                          Guard: {l.recorded_by_name}
-                        </div>
+                        <span className="block text-[11px] text-[#4B5563]">
+                          {l.check_out_location_availability === "available" &&
+                          l.check_out_distance_km !== null
+                            ? `${formatDistanceKm(l.check_out_distance_km)} away`
+                            : "Location unavailable"}
+                        </span>
                       ) : null}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      {l.duration_minutes !== null
-                        ? `${l.duration_minutes} min`
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <Badge
-                        variant={
-                          l.entry_status === "checked_in"
-                            ? "success"
-                            : "neutral"
-                        }
-                      >
-                        {l.entry_status === "checked_in"
-                          ? "Checked In"
-                          : "Checked Out"}
-                      </Badge>
-                    </TableCell>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge
+                      variant={
+                        l.recording_method === "guard_assisted"
+                          ? "info"
+                          : "neutral"
+                      }
+                    >
+                      {l.recording_method === "guard_assisted"
+                        ? `Guard: ${l.recorded_by_name ?? "Staff"}`
+                        : "Self-Service"}
+                    </Badge>
+                    {l.duration_minutes !== null ? (
+                      <span className="font-semibold text-[#4B5563]">
+                        Duration: {l.duration_minutes} min
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Resident</TableHead>
+                    <TableHead>Property</TableHead>
+                    <TableHead>Check-In</TableHead>
+                    <TableHead>Check-Out</TableHead>
+                    <TableHead>Method</TableHead>
+                    <TableHead>Duration</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredResidentLogs.map((l) => (
+                    <TableRow key={l.id}>
+                      <TableCell className="font-semibold">
+                        <div>{l.snapshot_resident_name}</div>
+                        <div className="font-mono text-xs text-[#4B5563]">
+                          {l.snapshot_resident_code}
+                        </div>
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <div className="font-semibold text-[#111827]">
+                          {formatPhDateTime(l.check_in_at)}
+                        </div>
+                        <div className="text-[#4B5563]">
+                          {l.check_in_location_availability === "available" &&
+                          l.check_in_distance_km !== null
+                            ? `${formatDistanceKm(l.check_in_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_in_location}`
+                            : "Location unavailable"}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        {l.check_out_at ? (
+                          <>
+                            <div className="font-semibold text-[#111827]">
+                              {formatPhDateTime(l.check_out_at)}
+                            </div>
+                            <div className="text-[#4B5563]">
+                              {l.check_out_location_availability === "available" &&
+                              l.check_out_distance_km !== null
+                                ? `${formatDistanceKm(l.check_out_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_out_location ?? "location"}`
+                                : "Location unavailable"}
+                            </div>
+                          </>
+                        ) : (
+                          "—"
+                        )}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <Badge
+                          variant={
+                            l.recording_method === "guard_assisted"
+                              ? "info"
+                              : "neutral"
+                          }
+                        >
+                          {l.recording_method === "guard_assisted"
+                            ? "Guard-Assisted"
+                            : "Self-Service"}
+                        </Badge>
+                        {l.recording_method === "guard_assisted" &&
+                        l.recorded_by_name ? (
+                          <div className="mt-1 font-medium text-[#4B5563]">
+                            Guard: {l.recorded_by_name}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        {l.duration_minutes !== null
+                          ? `${l.duration_minutes} min`
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge
+                          variant={
+                            l.entry_status === "checked_in"
+                              ? "success"
+                              : "neutral"
+                          }
+                        >
+                          {l.entry_status === "checked_in"
+                            ? "Checked In"
+                            : "Checked Out"}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </Card>
         )
       ) : null}
@@ -637,74 +717,137 @@ export function LogbookManager({
           />
         ) : (
           <Card>
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Guest</TableHead>
-                  <TableHead>Host Resident</TableHead>
-                  <TableHead>Property</TableHead>
-                  <TableHead>Purpose</TableHead>
-                  <TableHead>Check-In</TableHead>
-                  <TableHead>Check-Out</TableHead>
-                  <TableHead>Method</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredGuestLogs.map((l) => (
-                  <TableRow key={l.id}>
-                    <TableCell className="font-semibold">
-                      {l.snapshot_guest_name}
-                    </TableCell>
-                    <TableCell>{l.snapshot_host_resident_name}</TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
-                    </TableCell>
-                    <TableCell>{l.snapshot_purpose_of_visit}</TableCell>
-                    <TableCell className="whitespace-nowrap text-xs font-semibold text-[#111827]">
-                      {formatPhDateTime(l.check_in_at)}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-xs font-semibold text-[#111827]">
-                      {l.check_out_at
-                        ? formatPhDateTime(l.check_out_at)
-                        : "—"}
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <Badge
-                        variant={
-                          l.recording_method === "guard_assisted"
-                            ? "info"
-                            : "neutral"
-                        }
-                      >
-                        {l.recording_method === "guard_assisted"
-                          ? "Guard-Assisted"
-                          : "Self-Service"}
-                      </Badge>
-                      {l.recording_method === "guard_assisted" &&
-                      l.recorded_by_name ? (
-                        <div className="mt-1 font-medium text-[#4B5563]">
-                          Guard: {l.recorded_by_name}
-                        </div>
-                      ) : null}
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap">
-                      <Badge
-                        variant={
-                          l.entry_status === "checked_in"
-                            ? "success"
-                            : "neutral"
-                        }
-                      >
-                        {l.entry_status === "checked_in"
-                          ? "Checked In"
-                          : "Checked Out"}
-                      </Badge>
-                    </TableCell>
+            {/* Mobile Card View for Guest Logs */}
+            <div className="divide-y divide-[#E5E7EB] md:hidden">
+              {filteredGuestLogs.map((l) => (
+                <div key={l.id} className="space-y-2 p-4 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-[#111827]">
+                        {l.snapshot_guest_name}
+                      </p>
+                      <p className="font-semibold text-[#4B5563]">
+                        Host: {l.snapshot_host_resident_name} · Bldg{" "}
+                        {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
+                      </p>
+                      <p className="text-[#4B5563]">
+                        Purpose: {l.snapshot_purpose_of_visit}
+                      </p>
+                    </div>
+                    <Badge
+                      variant={
+                        l.entry_status === "checked_in" ? "success" : "neutral"
+                      }
+                    >
+                      {l.entry_status === "checked_in"
+                        ? "Checked In"
+                        : "Checked Out"}
+                    </Badge>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 rounded-lg bg-[#F5F8F6] p-2.5">
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase text-[#6B7280]">
+                        Check-In
+                      </span>
+                      <span className="font-semibold text-[#111827]">
+                        {formatPhDateTime(l.check_in_at)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="block text-[10px] font-bold uppercase text-[#6B7280]">
+                        Check-Out
+                      </span>
+                      <span className="font-semibold text-[#111827]">
+                        {l.check_out_at ? formatPhDateTime(l.check_out_at) : "—"}
+                      </span>
+                    </div>
+                  </div>
+                  <Badge
+                    variant={
+                      l.recording_method === "guard_assisted"
+                        ? "info"
+                        : "neutral"
+                    }
+                  >
+                    {l.recording_method === "guard_assisted"
+                      ? `Guard: ${l.recorded_by_name ?? "Staff"}`
+                      : "Self-Service"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table View for Guest Logs */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Guest</TableHead>
+                    <TableHead>Host Resident</TableHead>
+                    <TableHead>Property</TableHead>
+                    <TableHead>Purpose</TableHead>
+                    <TableHead>Check-In</TableHead>
+                    <TableHead>Check-Out</TableHead>
+                    <TableHead>Method</TableHead>
+                    <TableHead>Status</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredGuestLogs.map((l) => (
+                    <TableRow key={l.id}>
+                      <TableCell className="font-semibold">
+                        {l.snapshot_guest_name}
+                      </TableCell>
+                      <TableCell>{l.snapshot_host_resident_name}</TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
+                      </TableCell>
+                      <TableCell>{l.snapshot_purpose_of_visit}</TableCell>
+                      <TableCell className="whitespace-nowrap text-xs font-semibold text-[#111827]">
+                        {formatPhDateTime(l.check_in_at)}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap text-xs font-semibold text-[#111827]">
+                        {l.check_out_at
+                          ? formatPhDateTime(l.check_out_at)
+                          : "—"}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <Badge
+                          variant={
+                            l.recording_method === "guard_assisted"
+                              ? "info"
+                              : "neutral"
+                          }
+                        >
+                          {l.recording_method === "guard_assisted"
+                            ? "Guard-Assisted"
+                            : "Self-Service"}
+                        </Badge>
+                        {l.recording_method === "guard_assisted" &&
+                        l.recorded_by_name ? (
+                          <div className="mt-1 font-medium text-[#4B5563]">
+                            Guard: {l.recorded_by_name}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="whitespace-nowrap">
+                        <Badge
+                          variant={
+                            l.entry_status === "checked_in"
+                              ? "success"
+                              : "neutral"
+                          }
+                        >
+                          {l.entry_status === "checked_in"
+                            ? "Checked In"
+                            : "Checked Out"}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </Card>
         )
       ) : null}

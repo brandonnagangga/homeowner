@@ -227,7 +227,15 @@ export function HomeownerDashboardClient({
             Current status
           </CardTitle>
           <Badge variant={entryStatus === "checked_in" ? "success" : "neutral"}>
-            {entryStatus === "checked_in" ? "Checked in" : "Checked out"}
+            <span
+              className={`h-2 w-2 rounded-full ${
+                entryStatus === "checked_in"
+                  ? "animate-pulse bg-[#15803D]"
+                  : "bg-[#6B7280]"
+              }`}
+              aria-hidden="true"
+            />
+            <span>{entryStatus === "checked_in" ? "Checked in" : "Checked out"}</span>
           </Badge>
         </CardHeader>
         <CardContent className="space-y-4 p-6">
@@ -284,7 +292,7 @@ export function HomeownerDashboardClient({
             <Button
               type="button"
               size="lg"
-              className="w-full"
+              className="h-14 w-full text-base font-bold"
               disabled={submitting}
               onClick={() => handleAction("check_in")}
             >
@@ -295,7 +303,7 @@ export function HomeownerDashboardClient({
             <Button
               type="button"
               size="lg"
-              className="w-full"
+              className="h-14 w-full text-base font-bold"
               disabled={submitting}
               onClick={() => handleAction("check_out")}
             >
