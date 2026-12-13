@@ -8,7 +8,6 @@ import {
   Home,
   LogIn,
   LogOut,
-  MapPin,
   UserCheck,
   UserPlus,
   Users,
@@ -26,16 +25,10 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { ActivityChart } from "@/features/dashboard/activity-chart";
 import { getDashboardSummary } from "@/services/dashboard.service";
-import { listLocations } from "@/services/location.service";
 
 export default async function DashboardPage() {
   await connection();
-  const [summary, locations] = await Promise.all([
-    getDashboardSummary(),
-    listLocations(),
-  ]);
-  const activeLocation =
-    locations.find((l) => l.status === "active") ?? locations[0] ?? null;
+  const summary = await getDashboardSummary();
 
   const summaryCards = [
     {
@@ -98,30 +91,6 @@ export default async function DashboardPage() {
           </>
         }
       />
-
-      {/* Current Reference Location Banner */}
-      <div className="flex flex-col justify-between gap-3 rounded-2xl border border-[#BBF7D0] bg-[#DCFCE7]/55 px-5 py-3.5 sm:flex-row sm:items-center">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#15803D] text-white">
-            <MapPin className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <div>
-            <p className="text-[11px] font-bold uppercase tracking-wider text-[#15803D]">
-              Current Location Setup
-            </p>
-            <p className="text-sm font-bold text-[#111827]">
-              {activeLocation
-                ? `${activeLocation.name} · ${activeLocation.allowed_radius_meters} m radius`
-                : "No reference location set yet"}
-            </p>
-          </div>
-        </div>
-        <Button asChild size="sm" variant="secondary">
-          <Link href="/settings">
-            {activeLocation ? "Manage Location" : "Set Location"}
-          </Link>
-        </Button>
-      </div>
 
       {/* Summary Cards */}
       <section
