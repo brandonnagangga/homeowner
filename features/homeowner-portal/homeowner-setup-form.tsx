@@ -24,6 +24,7 @@ export function HomeownerSetupForm({
   context: HomeownerPortalContext;
 }) {
   const router = useRouter();
+  const draftKey = `homeowner_setup_draft_${context.homeownerId}`;
   const nameParts = context.homeownerName.trim().split(/\s+/);
   const [firstName, setFirstName] = React.useState(nameParts[0] ?? "");
   const [middleName, setMiddleName] = React.useState("");
@@ -46,12 +47,101 @@ export function HomeownerSetupForm({
     React.useState("");
   const [emergencyRelationship, setEmergencyRelationship] = React.useState("");
 
+  const [draftRestored, setDraftRestored] = React.useState(false);
+  const [draftReady, setDraftReady] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
   const [redirecting, setRedirecting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  // Restore saved draft after mount so accidental reloads never lose typed input
+  React.useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const raw = window.sessionStorage.getItem(draftKey);
+        if (!raw) return;
+        const parsed = JSON.parse(raw) as Record<string, string>;
+        if (parsed.firstName) setFirstName(parsed.firstName);
+        if (parsed.middleName) setMiddleName(parsed.middleName);
+        if (parsed.lastName) setLastName(parsed.lastName);
+        if (parsed.suffix) setSuffix(parsed.suffix);
+        if (parsed.relationshipToOwner)
+          setRelationshipToOwner(parsed.relationshipToOwner);
+        if (parsed.dateOfBirth) setDateOfBirth(parsed.dateOfBirth);
+        if (parsed.gender) setGender(parsed.gender);
+        if (parsed.civilStatus) setCivilStatus(parsed.civilStatus);
+        if (parsed.mobileNumber) setMobileNumber(parsed.mobileNumber);
+        if (parsed.companyName) setCompanyName(parsed.companyName);
+        if (parsed.position) setPosition(parsed.position);
+        if (parsed.workAddress) setWorkAddress(parsed.workAddress);
+        if (parsed.emergencyFirstName)
+          setEmergencyFirstName(parsed.emergencyFirstName);
+        if (parsed.emergencyLastName)
+          setEmergencyLastName(parsed.emergencyLastName);
+        if (parsed.emergencyContactNumber)
+          setEmergencyContactNumber(parsed.emergencyContactNumber);
+        if (parsed.emergencyRelationship)
+          setEmergencyRelationship(parsed.emergencyRelationship);
+        setDraftRestored(true);
+      } catch {
+        // Ignore malformed draft
+      } finally {
+        setDraftReady(true);
+      }
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [draftKey]);
+
+  // Auto-save draft whenever any field changes (only after initial restore check completes)
+  React.useEffect(() => {
+    if (!draftReady) return;
+    try {
+      window.sessionStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          firstName,
+          middleName,
+          lastName,
+          suffix,
+          relationshipToOwner,
+          dateOfBirth,
+          gender,
+          civilStatus,
+          mobileNumber,
+          companyName,
+          position,
+          workAddress,
+          emergencyFirstName,
+          emergencyLastName,
+          emergencyContactNumber,
+          emergencyRelationship,
+        }),
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+  }, [
+    draftReady,
+    draftKey,
+    firstName,
+    middleName,
+    lastName,
+    suffix,
+    relationshipToOwner,
+    dateOfBirth,
+    gender,
+    civilStatus,
+    mobileNumber,
+    companyName,
+    position,
+    workAddress,
+    emergencyFirstName,
+    emergencyLastName,
+    emergencyContactNumber,
+    emergencyRelationship,
+  ]);
 
   const unitId = context.units[0]?.unitId ?? "";
 
@@ -105,6 +195,11 @@ export function HomeownerSetupForm({
         return;
       }
 
+      try {
+        window.sessionStorage.removeItem(draftKey);
+      } catch {
+        // Ignore
+      }
       setRedirecting(true);
       router.push(payload.redirectTo ?? "/homeowner/dashboard");
       router.refresh();
@@ -131,6 +226,12 @@ export function HomeownerSetupForm({
       </div>
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
+
+      {draftRestored ? (
+        <p className="rounded-lg border border-[#BBF7D0] bg-[#DCFCE7]/50 px-3 py-2 text-xs font-semibold text-[#15803D]">
+          Draft restored automatically. Your entries are saved as you type.
+        </p>
+      ) : null}
 
       {/* Assigned Property Banner */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/50 px-4 py-3">
