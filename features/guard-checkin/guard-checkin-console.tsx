@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Building2,
   LogIn,
   LogOut,
@@ -53,6 +54,7 @@ export function GuardCheckInConsole({
   const [residentQuery, setResidentQuery] = React.useState("");
   const [guestQuery, setGuestQuery] = React.useState("");
   const [processingId, setProcessingId] = React.useState<string | null>(null);
+  const [locationBlocked, setLocationBlocked] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -125,6 +127,37 @@ export function GuardCheckInConsole({
     router.refresh();
   }
 
+  async function requestGuardCoordinates(): Promise<{
+    latitude: number;
+    longitude: number;
+    accuracyMeters: number;
+    timestampMs: number;
+  } | null> {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationBlocked(true);
+      return null;
+    }
+
+    return new Promise((resolve) => {
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          setLocationBlocked(false);
+          resolve({
+            latitude: pos.coords.latitude,
+            longitude: pos.coords.longitude,
+            accuracyMeters: pos.coords.accuracy,
+            timestampMs: pos.timestamp || Date.now(),
+          });
+        },
+        () => {
+          setLocationBlocked(true);
+          resolve(null);
+        },
+        { enableHighAccuracy: true, timeout: 8000 },
+      );
+    });
+  }
+
   async function handleResidentAction(
     residentId: string,
     action: "check_in" | "check_out",
@@ -132,6 +165,15 @@ export function GuardCheckInConsole({
     setProcessingId(residentId);
     setFeedback(null);
     try {
+      const coordinates = await requestGuardCoordinates();
+      if (!coordinates) {
+        setFeedback({
+          type: "error",
+          text: "Turn on device location to record check-in or check-out.",
+        });
+        return;
+      }
+
       const res = await fetch("/api/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -139,6 +181,7 @@ export function GuardCheckInConsole({
           subject: "resident",
           action,
           residentId,
+          coordinates,
         }),
       });
       const payload = (await res.json()) as {
@@ -166,6 +209,15 @@ export function GuardCheckInConsole({
     setProcessingId(guestVisitId);
     setFeedback(null);
     try {
+      const coordinates = await requestGuardCoordinates();
+      if (!coordinates) {
+        setFeedback({
+          type: "error",
+          text: "Turn on device location to record guest check-in or check-out.",
+        });
+        return;
+      }
+
       const res = await fetch("/api/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -173,6 +225,7 @@ export function GuardCheckInConsole({
           subject: "guest_existing",
           action,
           guestVisitId,
+          coordinates,
         }),
       });
       const payload = (await res.json()) as {
@@ -208,6 +261,15 @@ export function GuardCheckInConsole({
     setSubmittingGuest(true);
     setFeedback(null);
     try {
+      const coordinates = await requestGuardCoordinates();
+      if (!coordinates) {
+        setFeedback({
+          type: "error",
+          text: "Turn on device location to check in a guest.",
+        });
+        return;
+      }
+
       const res = await fetch("/api/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -227,6 +289,7 @@ export function GuardCheckInConsole({
                 ? `${otherPurpose.trim()} — ${purposeNotes.trim()}`
                 : otherPurpose.trim()
               : purposeNotes,
+          coordinates,
         }),
       });
       const payload = (await res.json()) as {
@@ -276,6 +339,22 @@ export function GuardCheckInConsole({
       />
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
+
+      {locationBlocked ? (
+        <div
+          role="alert"
+          className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEE2E2]/70 p-3.5 text-xs font-semibold text-[#991B1B]"
+        >
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+          <div>
+            <p className="font-bold">Location Required</p>
+            <p className="mt-0.5 font-medium">
+              Turn on device location and allow browser permission before
+              recording check-in or check-out.
+            </p>
+          </div>
+        </div>
+      ) : null}
 
       {/* Three Clear Mode Tabs (3 horizontal clickable cards on mobile, pill bar on desktop) */}
       <div

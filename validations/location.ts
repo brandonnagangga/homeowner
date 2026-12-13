@@ -22,17 +22,26 @@ export const updateLocationSchema = createLocationSchema.partial().extend({
   status: z.enum(["active", "inactive"]).optional(),
 });
 
+const guardCoordinatesSchema = z.object({
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  accuracyMeters: z.number().positive().optional().nullable(),
+  timestampMs: z.number().int().positive().optional(),
+});
+
 export const guardCheckInOutSchema = z.discriminatedUnion("subject", [
   z.object({
     subject: z.literal("resident"),
     action: z.enum(["check_in", "check_out"]),
     residentId: uuidSchema,
+    coordinates: guardCoordinatesSchema,
     reason: optionalTextSchema(200),
   }),
   z.object({
     subject: z.literal("guest_existing"),
     action: z.enum(["check_in", "check_out"]),
     guestVisitId: uuidSchema,
+    coordinates: guardCoordinatesSchema,
     reason: optionalTextSchema(200),
   }),
   z.object({
@@ -46,6 +55,7 @@ export const guardCheckInOutSchema = z.discriminatedUnion("subject", [
     hostResidentId: uuidSchema,
     purposeOfVisit: visitPurposeSchema,
     purposeNotes: optionalTextSchema(250),
+    coordinates: guardCoordinatesSchema,
     reason: optionalTextSchema(200),
   }),
 ]);

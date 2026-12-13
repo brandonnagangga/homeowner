@@ -2,6 +2,7 @@ import crypto from "node:crypto";
 import { isSetupPreviewAllowed } from "@/lib/auth";
 import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
+import { evaluateReferenceDistance } from "@/lib/geo";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   formatPersonFullName,
@@ -253,10 +254,25 @@ export async function processGuardCheckInOrOut(
   const guardName = actor.fullName || actor.email;
 
   // Guard-assisted transactions NEVER use the guard's device GPS as the resident/guest location.
+  if (
+    !input.coordinates ||
+    !Number.isFinite(input.coordinates.latitude) ||
+    !Number.isFinite(input.coordinates.longitude)
+  ) {
+    throw new ServiceError(
+      "Turn on device location to record guard check-in or check-out.",
+      400,
+    );
+  }
+
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
     const refLoc = store.locations.find((l) => l.status === "active") ?? null;
     const refLocationName = refLoc?.name ?? "Guard Station";
+    const geo = evaluateReferenceDistance(
+      input.coordinates,
+      refLoc ? { latitude: refLoc.latitude, longitude: refLoc.longitude } : null,
+    );
 
     // 1. Guard-Assisted Resident Check-In / Check-Out
     if (input.subject === "resident") {
@@ -296,12 +312,12 @@ export async function processGuardCheckInOrOut(
           snapshot_unit_no: unitNo,
           check_in_at: nowIso,
           check_in_location_id: refLoc?.id ?? null,
-          snapshot_check_in_location: "Guard Station",
-          check_in_latitude: null,
-          check_in_longitude: null,
-          check_in_distance_km: null,
-          check_in_accuracy_meters: null,
-          check_in_location_availability: "unavailable",
+          snapshot_check_in_location: refLocationName,
+          check_in_latitude: geo.latitude,
+          check_in_longitude: geo.longitude,
+          check_in_distance_km: geo.distanceKm,
+          check_in_accuracy_meters: geo.accuracyMeters,
+          check_in_location_availability: geo.availability,
           check_out_at: null,
           check_out_location_id: null,
           snapshot_check_out_location: null,
@@ -362,12 +378,12 @@ export async function processGuardCheckInOrOut(
       );
       openLog.check_out_at = nowIso;
       openLog.check_out_location_id = refLoc?.id ?? null;
-      openLog.snapshot_check_out_location = "Guard Station";
-      openLog.check_out_latitude = null;
-      openLog.check_out_longitude = null;
-      openLog.check_out_distance_km = null;
-      openLog.check_out_accuracy_meters = null;
-      openLog.check_out_location_availability = "unavailable";
+      openLog.snapshot_check_out_location = refLocationName;
+      openLog.check_out_latitude = geo.latitude;
+      openLog.check_out_longitude = geo.longitude;
+      openLog.check_out_distance_km = geo.distanceKm;
+      openLog.check_out_accuracy_meters = geo.accuracyMeters;
+      openLog.check_out_location_availability = geo.availability;
       openLog.duration_minutes = durationMinutes;
       openLog.entry_status = "checked_out";
       openLog.updated_at = nowIso;
@@ -481,12 +497,12 @@ export async function processGuardCheckInOrOut(
         snapshot_purpose_of_visit: visit.purpose_of_visit,
         check_in_at: nowIso,
         check_in_location_id: refLoc?.id ?? null,
-        snapshot_check_in_location: "Guard Station",
-        check_in_latitude: null,
-        check_in_longitude: null,
-        check_in_distance_km: null,
-        check_in_accuracy_meters: null,
-        check_in_location_availability: "unavailable",
+        snapshot_check_in_location: refLocationName,
+        check_in_latitude: geo.latitude,
+        check_in_longitude: geo.longitude,
+        check_in_distance_km: geo.distanceKm,
+        check_in_accuracy_meters: geo.accuracyMeters,
+        check_in_location_availability: geo.availability,
         check_out_at: null,
         check_out_location_id: null,
         snapshot_check_out_location: null,
@@ -572,12 +588,12 @@ export async function processGuardCheckInOrOut(
         snapshot_purpose_of_visit: visit.purpose_of_visit,
         check_in_at: nowIso,
         check_in_location_id: refLoc?.id ?? null,
-        snapshot_check_in_location: "Guard Station",
-        check_in_latitude: null,
-        check_in_longitude: null,
-        check_in_distance_km: null,
-        check_in_accuracy_meters: null,
-        check_in_location_availability: "unavailable",
+        snapshot_check_in_location: refLocationName,
+        check_in_latitude: geo.latitude,
+        check_in_longitude: geo.longitude,
+        check_in_distance_km: geo.distanceKm,
+        check_in_accuracy_meters: geo.accuracyMeters,
+        check_in_location_availability: geo.availability,
         check_out_at: null,
         check_out_location_id: null,
         snapshot_check_out_location: null,
@@ -632,12 +648,12 @@ export async function processGuardCheckInOrOut(
     );
     openLog.check_out_at = nowIso;
     openLog.check_out_location_id = refLoc?.id ?? null;
-    openLog.snapshot_check_out_location = "Guard Station";
-    openLog.check_out_latitude = null;
-    openLog.check_out_longitude = null;
-    openLog.check_out_distance_km = null;
-    openLog.check_out_accuracy_meters = null;
-    openLog.check_out_location_availability = "unavailable";
+    openLog.snapshot_check_out_location = refLocationName;
+    openLog.check_out_latitude = geo.latitude;
+    openLog.check_out_longitude = geo.longitude;
+    openLog.check_out_distance_km = geo.distanceKm;
+    openLog.check_out_accuracy_meters = geo.accuracyMeters;
+    openLog.check_out_location_availability = geo.availability;
     openLog.duration_minutes = durationMinutes;
     openLog.entry_status = "checked_out";
     openLog.updated_at = nowIso;
@@ -673,12 +689,21 @@ export async function processGuardCheckInOrOut(
   const supabase = await createServerSupabaseClient();
   const { data: refLoc } = await supabase
     .from("locations")
-    .select("id, name")
+    .select("id, name, latitude, longitude")
     .eq("status", "active")
     .limit(1)
     .maybeSingle();
 
   const refLocationName = (refLoc?.name as string | undefined) ?? "Guard Station";
+  const geo = evaluateReferenceDistance(
+    input.coordinates,
+    refLoc
+      ? {
+          latitude: Number(refLoc.latitude),
+          longitude: Number(refLoc.longitude),
+        }
+      : null,
+  );
 
   if (input.subject === "resident") {
     const { data: resident } = await supabase
@@ -738,12 +763,12 @@ export async function processGuardCheckInOrOut(
         snapshot_unit_no: unitNo,
         check_in_at: nowIso,
         check_in_location_id: refLoc?.id ?? null,
-        snapshot_check_in_location: "Guard Station",
-        check_in_latitude: null,
-        check_in_longitude: null,
-        check_in_distance_km: null,
-        check_in_accuracy_meters: null,
-        check_in_location_availability: "unavailable",
+        snapshot_check_in_location: refLocationName,
+        check_in_latitude: geo.latitude,
+        check_in_longitude: geo.longitude,
+        check_in_distance_km: geo.distanceKm,
+        check_in_accuracy_meters: geo.accuracyMeters,
+        check_in_location_availability: geo.availability,
         snapshot_reference_location: refLocationName,
         entry_status: "checked_in",
         recording_method: "guard_assisted",
@@ -792,12 +817,12 @@ export async function processGuardCheckInOrOut(
       .update({
         check_out_at: nowIso,
         check_out_location_id: refLoc?.id ?? null,
-        snapshot_check_out_location: "Guard Station",
-        check_out_latitude: null,
-        check_out_longitude: null,
-        check_out_distance_km: null,
-        check_out_accuracy_meters: null,
-        check_out_location_availability: "unavailable",
+        snapshot_check_out_location: refLocationName,
+        check_out_latitude: geo.latitude,
+        check_out_longitude: geo.longitude,
+        check_out_distance_km: geo.distanceKm,
+        check_out_accuracy_meters: geo.accuracyMeters,
+        check_out_location_availability: geo.availability,
         duration_minutes: durationMinutes,
         entry_status: "checked_out",
       })
@@ -934,12 +959,12 @@ export async function processGuardCheckInOrOut(
       snapshot_purpose_of_visit: input.purposeOfVisit,
       check_in_at: nowIso,
       check_in_location_id: refLoc?.id ?? null,
-      snapshot_check_in_location: "Guard Station",
-      check_in_latitude: null,
-      check_in_longitude: null,
-      check_in_distance_km: null,
-      check_in_accuracy_meters: null,
-      check_in_location_availability: "unavailable",
+      snapshot_check_in_location: refLocationName,
+      check_in_latitude: geo.latitude,
+      check_in_longitude: geo.longitude,
+      check_in_distance_km: geo.distanceKm,
+      check_in_accuracy_meters: geo.accuracyMeters,
+      check_in_location_availability: geo.availability,
       snapshot_reference_location: refLocationName,
       entry_status: "checked_in",
       recording_method: "guard_assisted",
@@ -1019,12 +1044,12 @@ export async function processGuardCheckInOrOut(
       snapshot_purpose_of_visit: visit.purpose_of_visit,
       check_in_at: nowIso,
       check_in_location_id: refLoc?.id ?? null,
-      snapshot_check_in_location: "Guard Station",
-      check_in_latitude: null,
-      check_in_longitude: null,
-      check_in_distance_km: null,
-      check_in_accuracy_meters: null,
-      check_in_location_availability: "unavailable",
+      snapshot_check_in_location: refLocationName,
+      check_in_latitude: geo.latitude,
+      check_in_longitude: geo.longitude,
+      check_in_distance_km: geo.distanceKm,
+      check_in_accuracy_meters: geo.accuracyMeters,
+      check_in_location_availability: geo.availability,
       snapshot_reference_location: refLocationName,
       entry_status: "checked_in",
       recording_method: "guard_assisted",
@@ -1072,12 +1097,12 @@ export async function processGuardCheckInOrOut(
     .update({
       check_out_at: nowIso,
       check_out_location_id: refLoc?.id ?? null,
-      snapshot_check_out_location: "Guard Station",
-      check_out_latitude: null,
-      check_out_longitude: null,
-      check_out_distance_km: null,
-      check_out_accuracy_meters: null,
-      check_out_location_availability: "unavailable",
+      snapshot_check_out_location: refLocationName,
+      check_out_latitude: geo.latitude,
+      check_out_longitude: geo.longitude,
+      check_out_distance_km: geo.distanceKm,
+      check_out_accuracy_meters: geo.accuracyMeters,
+      check_out_location_availability: geo.availability,
       duration_minutes: durationMinutes,
       entry_status: "checked_out",
     })

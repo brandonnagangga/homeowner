@@ -317,12 +317,20 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
       fullName: "Guard Mario",
     };
 
-    // Guard checks in a resident without a phone
+    const guardCoords = {
+      latitude: 14.5995,
+      longitude: 120.9842,
+      accuracyMeters: 10,
+      timestampMs: Date.now(),
+    };
+
+    // Guard checks in a resident without a phone (requires guard device location)
     const resIn = await processGuardCheckInOrOut(
       {
         subject: "resident",
         action: "check_in",
         residentId: resident.id,
+        coordinates: guardCoords,
       },
       guard,
     );
@@ -338,6 +346,7 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
           subject: "resident",
           action: "check_in",
           residentId: resident.id,
+          coordinates: guardCoords,
         },
         guard,
       ),
@@ -349,6 +358,7 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
         subject: "resident",
         action: "check_out",
         residentId: resident.id,
+        coordinates: guardCoords,
       },
       guard,
     );
@@ -363,6 +373,7 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
         lastName: "Reyes",
         hostResidentId: resident.id,
         purposeOfVisit: "Delivery",
+        coordinates: guardCoords,
       },
       guard,
     );
@@ -383,6 +394,7 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
         subject: "guest_existing",
         action: "check_out",
         guestVisitId: activeVisit!.visitId,
+        coordinates: guardCoords,
       },
       guard,
     );
@@ -405,19 +417,22 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
         subject: "guest_existing",
         action: "check_in",
         guestVisitId: preReg.id,
+        coordinates: guardCoords,
       },
       guard,
     );
     expect(preIn.personName).toBe("Elena Gomez");
 
-    // Verify logbook recorded Guard-Assisted method, guard name, and NO guard GPS coordinates
+    // Verify logbook recorded Guard-Assisted method, guard name, and recorded location/distance
     const overview = await getLogbookOverview();
     const resLog = overview.residentLogs.find(
       (l) => l.resident_id === resident.id,
     );
     expect(resLog?.recording_method).toBe("guard_assisted");
     expect(resLog?.recorded_by_name).toBe("Guard Mario");
-    expect(resLog?.check_in_latitude).toBeNull();
-    expect(resLog?.check_in_distance_km).toBeNull();
+    expect(resLog?.check_in_latitude).toBeCloseTo(14.5995, 4);
+    expect(resLog?.check_out_latitude).toBeCloseTo(14.5995, 4);
+    expect(resLog?.check_in_location_availability).toBe("available");
+    expect(resLog?.check_out_location_availability).toBe("available");
   });
 });
