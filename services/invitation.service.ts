@@ -5,6 +5,7 @@ import {
   type PreviewHomeownerInvitationRow,
 } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   assignUnitOwner,
@@ -161,8 +162,8 @@ export async function verifyInvitationCode(rawCode: string): Promise<{
     };
   }
 
-  const supabase = await createServerSupabaseClient();
-  const { data: inv } = await supabase
+  const adminClient = createAdminSupabaseClient();
+  const { data: inv } = await adminClient
     .from("homeowner_invitations")
     .select("*")
     .eq("invitation_code", code)
@@ -210,9 +211,20 @@ export async function consumeInvitationCode(
     return;
   }
 
-  const supabase = await createServerSupabaseClient();
-  await supabase
+  const adminClient = createAdminSupabaseClient();
+  const { data: updated, error } = await adminClient
     .from("homeowner_invitations")
     .update({ status: "used", used_at: now, used_by_email: email.toLowerCase() })
-    .eq("invitation_code", code);
+    .eq("invitation_code", code)
+    .eq("status", "active")
+    .is("used_at", null)
+    .select("id")
+    .maybeSingle();
+
+  if (error || !updated) {
+    throw new ServiceError(
+      "This invitation code has already been used or is no longer active.",
+      409,
+    );
+  }
 }

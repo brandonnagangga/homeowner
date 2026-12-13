@@ -12,7 +12,7 @@ export async function GET(
   _request: NextRequest,
   context: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireApiPermission("residents:read_basic");
+  const auth = await requireApiPermission("residents:read_sensitive");
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;

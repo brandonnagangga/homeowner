@@ -142,9 +142,12 @@ export async function listBuildings(filters?: {
     query = query.eq("status", status);
   }
   if (search) {
-    query = query.or(
-      `building_no.ilike.%${search}%,building_name.ilike.%${search}%,building_code.ilike.%${search}%`,
-    );
+    const safeSearch = search.replace(/[,().%\\]/g, "").trim();
+    if (safeSearch) {
+      query = query.or(
+        `building_no.ilike.%${safeSearch}%,building_name.ilike.%${safeSearch}%,building_code.ilike.%${safeSearch}%`,
+      );
+    }
   }
 
   const { data, error } = await query;

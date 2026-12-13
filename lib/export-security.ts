@@ -1,10 +1,14 @@
 import crypto from "node:crypto";
 
 function getExportSecret(): string {
-  return (
-    process.env.EXPORT_SIGNING_SECRET ||
-    "local-development-export-signing-secret"
-  );
+  const secret = process.env.EXPORT_SIGNING_SECRET?.trim() ?? "";
+  if (secret && !secret.startsWith("replace-with-")) {
+    return secret;
+  }
+  if (process.env.NODE_ENV === "production") {
+    throw new Error("EXPORT_SIGNING_SECRET is required in production.");
+  }
+  return "local-development-export-signing-secret";
 }
 
 export function signExportManifest(payload: string): string {
@@ -27,7 +31,7 @@ export function verifyExportManifest(
 
 export function sanitizeSpreadsheetCell(value: unknown): string {
   const str = String(value ?? "");
-  if (/^[=+\-@\t\r]/.test(str)) {
+  if (/^[\s\r\n]*[=+\-@]/.test(str)) {
     return `'${str}`;
   }
   return str;

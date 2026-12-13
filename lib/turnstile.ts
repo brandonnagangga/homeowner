@@ -18,6 +18,15 @@ export async function verifyTurnstileToken(
 ): Promise<TurnstileVerificationResult> {
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
   if (!secret) {
+    const siteKeyConfigured = Boolean(
+      process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim(),
+    );
+    if (process.env.NODE_ENV === "production" && siteKeyConfigured) {
+      return {
+        ok: false,
+        error: "Security verification is not configured on the server.",
+      };
+    }
     return { ok: true };
   }
 

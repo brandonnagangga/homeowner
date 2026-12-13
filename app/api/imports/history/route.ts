@@ -37,11 +37,35 @@ export async function POST(request: NextRequest) {
     );
   }
 
+  const MAX_IMPORT_BYTES = 10 * 1024 * 1024;
+  if (file.size <= 0 || file.size > MAX_IMPORT_BYTES) {
+    return NextResponse.json(
+      { error: "Upload a valid .xlsx file up to 10 MB." },
+      { status: 400 },
+    );
+  }
+
   try {
     const arrayBuffer = await file.arrayBuffer();
+    const buffer = Buffer.from(arrayBuffer);
+
+    // Verify ZIP magic bytes (PK\x03\x04) before handing to ExcelJS
+    if (
+      buffer.length < 4 ||
+      buffer[0] !== 0x50 ||
+      buffer[1] !== 0x4b ||
+      buffer[2] !== 0x03 ||
+      buffer[3] !== 0x04
+    ) {
+      return NextResponse.json(
+        { error: "Invalid .xlsx file format." },
+        { status: 400 },
+      );
+    }
+
     const result = await importHistoricalExcelWorkbook({
       fileName: file.name,
-      buffer: Buffer.from(arrayBuffer),
+      buffer,
       actorEmail: auth.context.profile.email,
     });
     return NextResponse.json({ data: result });

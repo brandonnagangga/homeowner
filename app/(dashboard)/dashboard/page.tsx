@@ -24,10 +24,12 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { ActivityChart } from "@/features/dashboard/activity-chart";
+import { requirePermission } from "@/lib/auth";
 import { getDashboardSummary } from "@/services/dashboard.service";
 
 export default async function DashboardPage() {
   await connection();
+  await requirePermission("reports:view");
   const summary = await getDashboardSummary();
 
   const summaryCards = [

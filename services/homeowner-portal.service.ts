@@ -174,9 +174,186 @@ export function ensurePreviewHomeownerSeed(): void {
   }
 }
 
+async function verifyHomeownerOwnsUnit(
+  homeownerId: string,
+  unitId: string,
+): Promise<void> {
+  if (isPreviewModeActive()) {
+    const store = getPreviewStore();
+    const owns = store.unitOwners.some(
+      (uo) =>
+        uo.homeowner_id === homeownerId &&
+        uo.unit_id === unitId &&
+        uo.is_current,
+    );
+    if (!owns) {
+      throw new ServiceError(
+        "Access not allowed. You can only manage records under your assigned unit.",
+        403,
+      );
+    }
+    return;
+  }
+
+  const supabase = await createServerSupabaseClient();
+  const { data } = await supabase
+    .from("unit_owners")
+    .select("id")
+    .eq("homeowner_id", homeownerId)
+    .eq("unit_id", unitId)
+    .eq("is_current", true)
+    .maybeSingle();
+
+  if (!data) {
+    throw new ServiceError(
+      "Access not allowed. You can only manage records under your assigned unit.",
+      403,
+    );
+  }
+}
+
 export async function getHomeownerPortalContext(
   homeownerId: string,
 ): Promise<HomeownerPortalContext> {
+  if (!isPreviewModeActive()) {
+    const supabase = await createServerSupabaseClient();
+
+    const [
+      { data: homeownerRow },
+      { data: ownedUnitRows },
+      { data: residentRows },
+      { data: locationRows },
+      { data: vehicleRows },
+      { data: petRows },
+    ] = await Promise.all([
+      supabase
+        .from("homeowners")
+        .select("id, first_name, middle_name, last_name, suffix")
+        .eq("id", homeownerId)
+        .maybeSingle(),
+      supabase
+        .from("unit_owners")
+        .select("unit_id, units(id, unit_no, buildings(building_no))")
+        .eq("homeowner_id", homeownerId)
+        .eq("is_current", true),
+      supabase
+        .from("residents")
+        .select("*")
+        .eq("homeowner_id", homeownerId)
+        .order("created_at", { ascending: true }),
+      supabase
+        .from("locations")
+        .select("id, name, latitude, longitude, allowed_radius_meters, status")
+        .eq("status", "active")
+        .limit(1),
+      supabase
+        .from("homeowner_vehicles")
+        .select("*")
+        .eq("homeowner_id", homeownerId)
+        .order("created_at", { ascending: false }),
+      supabase
+        .from("homeowner_pets")
+        .select("*")
+        .eq("homeowner_id", homeownerId)
+        .order("created_at", { ascending: false }),
+    ]);
+
+    const ownedUnits = (ownedUnitRows ?? [])
+      .map((row) => {
+        const unitObj = Array.isArray(row.units) ? row.units[0] : row.units;
+        if (!unitObj) return null;
+        const bldgObj = Array.isArray(unitObj.buildings)
+          ? unitObj.buildings[0]
+          : unitObj.buildings;
+        return {
+          unitId: String(unitObj.id),
+          buildingNo: String(bldgObj?.building_no ?? "—"),
+          unitNo: String(unitObj.unit_no ?? "—"),
+        };
+      })
+      .filter((u): u is NonNullable<typeof u> => u !== null);
+
+    const unitMap = new Map(ownedUnits.map((u) => [u.unitId, u]));
+    const residents = ((residentRows ?? []) as ResidentRow[]).map((r) => {
+      const u = unitMap.get(r.unit_id);
+      return {
+        ...r,
+        fullName: formatPersonFullName(r),
+        buildingNo: u?.buildingNo ?? "—",
+        unitNo: u?.unitNo ?? "—",
+      };
+    });
+
+    const residentIds = residents.map((r) => r.id);
+    const primaryResident = residents[0] ?? null;
+
+    let residentLogs: PreviewResidentLogRow[] = [];
+    let guestLogs: PreviewGuestLogRow[] = [];
+    if (residentIds.length > 0) {
+      const [{ data: rLogs }, { data: gLogs }] = await Promise.all([
+        supabase
+          .from("resident_logs")
+          .select("*")
+          .in("resident_id", residentIds)
+          .order("check_in_at", { ascending: false })
+          .limit(50),
+        supabase
+          .from("guest_logs")
+          .select("*")
+          .in("host_resident_id", residentIds)
+          .order("check_in_at", { ascending: false })
+          .limit(50),
+      ]);
+      residentLogs = (rLogs ?? []) as PreviewResidentLogRow[];
+      guestLogs = (gLogs ?? []) as PreviewGuestLogRow[];
+    }
+
+    const openLog = primaryResident
+      ? residentLogs.find(
+          (l) =>
+            l.resident_id === primaryResident.id &&
+            l.entry_status === "checked_in" &&
+            l.check_out_at === null,
+        )
+      : undefined;
+
+    const activeLocation = locationRows?.[0] ?? null;
+    const latestLog = residentLogs[0];
+    const lastDistance =
+      latestLog?.entry_status === "checked_out"
+        ? latestLog.check_out_distance_km
+        : latestLog?.check_in_distance_km;
+
+    return {
+      homeownerId,
+      homeownerName: homeownerRow
+        ? formatPersonFullName(homeownerRow)
+        : "Homeowner",
+      primaryResidentId: primaryResident?.id ?? null,
+      buildingNo: ownedUnits[0]?.buildingNo ?? primaryResident?.buildingNo ?? "—",
+      unitNo: ownedUnits[0]?.unitNo ?? primaryResident?.unitNo ?? "—",
+      units: ownedUnits,
+      referenceLocation: activeLocation
+        ? {
+            id: String(activeLocation.id),
+            name: String(activeLocation.name),
+            latitude: Number(activeLocation.latitude),
+            longitude: Number(activeLocation.longitude),
+            allowedRadiusMeters: Number(activeLocation.allowed_radius_meters),
+          }
+        : null,
+      currentEntryStatus: openLog ? "checked_in" : "checked_out",
+      openCheckInAt: openLog?.check_in_at ?? null,
+      lastDistanceLabel: formatDistanceKm(lastDistance),
+      residents,
+      vehicles: (vehicleRows ?? []) as PreviewHomeownerVehicleRow[],
+      pets: (petRows ?? []) as PreviewHomeownerPetRow[],
+      guestVisits: [],
+      residentLogs,
+      guestLogs,
+    };
+  }
+
   if (homeownerId === PREVIEW_HOMEOWNER_ID) {
     ensurePreviewHomeownerSeed();
   }
@@ -330,6 +507,182 @@ export async function processHomeownerSelfCheckInOut(params: {
       "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
       400,
     );
+  }
+
+  if (!isPreviewModeActive()) {
+    const supabase = await createServerSupabaseClient();
+    const [{ data: residentRows }, { data: locationRows }] = await Promise.all([
+      supabase
+        .from("residents")
+        .select("*")
+        .eq("homeowner_id", homeownerId)
+        .eq("status", "active")
+        .order("created_at", { ascending: true })
+        .limit(1),
+      supabase
+        .from("locations")
+        .select("id, name, latitude, longitude, allowed_radius_meters")
+        .eq("status", "active")
+        .limit(1),
+    ]);
+
+    const primaryResident = (residentRows?.[0] as ResidentRow | undefined) ?? null;
+    if (!primaryResident) {
+      throw new ServiceError(
+        "Complete your resident information under My Household before checking in.",
+        400,
+      );
+    }
+
+    const { data: unitRow } = await supabase
+      .from("units")
+      .select("unit_no, buildings(building_no)")
+      .eq("id", primaryResident.unit_id)
+      .maybeSingle();
+
+    const bldgObj = Array.isArray(unitRow?.buildings)
+      ? unitRow.buildings[0]
+      : unitRow?.buildings;
+    const buildingNo = String(bldgObj?.building_no ?? "—");
+    const unitNo = String(unitRow?.unit_no ?? "—");
+
+    const referenceLoc = locationRows?.[0]
+      ? {
+          id: String(locationRows[0].id),
+          name: String(locationRows[0].name),
+          latitude: Number(locationRows[0].latitude),
+          longitude: Number(locationRows[0].longitude),
+          allowed_radius_meters: Number(locationRows[0].allowed_radius_meters),
+        }
+      : null;
+
+    const refName = referenceLoc?.name ?? "No reference location configured";
+    const geo = evaluateReferenceDistance(
+      coordinates,
+      referenceLoc
+        ? { latitude: referenceLoc.latitude, longitude: referenceLoc.longitude }
+        : null,
+    );
+
+    const radiusKm = (referenceLoc?.allowed_radius_meters ?? 50) / 1000;
+    const isFarAway =
+      geo.distanceKm !== null && referenceLoc !== null && geo.distanceKm > radiusKm;
+    const distanceSummary =
+      geo.distanceKm !== null && referenceLoc !== null
+        ? isFarAway
+          ? `${geo.formattedDistance} far away from ${refName}`
+          : `At ${refName} (${geo.formattedDistance})`
+        : geo.formattedDistance;
+
+    const now = new Date();
+    const nowIso = now.toISOString();
+
+    const { data: openLog } = await supabase
+      .from("resident_logs")
+      .select("id, check_in_at")
+      .eq("resident_id", primaryResident.id)
+      .eq("entry_status", "checked_in")
+      .is("check_out_at", null)
+      .maybeSingle();
+
+    if (action === "check_in") {
+      if (openLog) {
+        throw new ServiceError("You have already checked in.", 409);
+      }
+
+      const { error: insertErr } = await supabase.from("resident_logs").insert({
+        resident_id: primaryResident.id,
+        unit_id: primaryResident.unit_id,
+        snapshot_resident_code: primaryResident.resident_code,
+        snapshot_resident_name: formatPersonFullName(primaryResident),
+        snapshot_building_no: buildingNo,
+        snapshot_unit_no: unitNo,
+        check_in_at: nowIso,
+        check_in_location_id: referenceLoc?.id ?? null,
+        snapshot_check_in_location: refName,
+        check_in_latitude: geo.latitude,
+        check_in_longitude: geo.longitude,
+        check_in_distance_km: geo.distanceKm,
+        check_in_accuracy_meters: geo.accuracyMeters,
+        check_in_location_availability: geo.availability,
+        snapshot_reference_location: refName,
+        entry_status: "checked_in",
+        recording_method: "self_service",
+        verification_method: "self_service",
+        location_verification_status:
+          geo.availability === "available" ? "verified" : "not_applicable",
+      });
+
+      if (insertErr) {
+        throw new ServiceError(
+          insertErr.code === "23505"
+            ? "You have already checked in."
+            : "Unable to record check-in. Try again.",
+          insertErr.code === "23505" ? 409 : 500,
+        );
+      }
+
+      return {
+        message: isFarAway
+          ? `Check-in successful. You are ${distanceSummary}.`
+          : "Check-in successful.",
+        action: "check_in",
+        distanceKm: geo.distanceKm,
+        formattedDistance: geo.formattedDistance,
+        isFarAway,
+        distanceSummary,
+        locationAvailability: geo.availability,
+        referenceLocationName: refName,
+        recordedAt: nowIso,
+      };
+    }
+
+    if (!openLog) {
+      throw new ServiceError("You must check in first.", 409);
+    }
+
+    const durationMinutes = Math.max(
+      0,
+      Math.round(
+        (now.getTime() - new Date(String(openLog.check_in_at)).getTime()) /
+          60000,
+      ),
+    );
+
+    const { error: updateErr } = await supabase
+      .from("resident_logs")
+      .update({
+        check_out_at: nowIso,
+        check_out_location_id: referenceLoc?.id ?? null,
+        snapshot_check_out_location: refName,
+        check_out_latitude: geo.latitude,
+        check_out_longitude: geo.longitude,
+        check_out_distance_km: geo.distanceKm,
+        check_out_accuracy_meters: geo.accuracyMeters,
+        check_out_location_availability: geo.availability,
+        duration_minutes: durationMinutes,
+        entry_status: "checked_out",
+      })
+      .eq("id", openLog.id)
+      .eq("entry_status", "checked_in");
+
+    if (updateErr) {
+      throw new ServiceError("Unable to record check-out. Try again.", 500);
+    }
+
+    return {
+      message: isFarAway
+        ? `Check-out successful. You are ${distanceSummary}.`
+        : "Check-out successful.",
+      action: "check_out",
+      distanceKm: geo.distanceKm,
+      formattedDistance: geo.formattedDistance,
+      isFarAway,
+      distanceSummary,
+      locationAvailability: geo.availability,
+      referenceLocationName: refName,
+      recordedAt: nowIso,
+    };
   }
 
   const store = getPreviewStore();
@@ -510,21 +863,9 @@ export async function createHomeownerHouseholdResident(params: {
   actorEmail: string;
 }): Promise<ResidentRow> {
   const { homeownerId, input, actorEmail } = params;
-  const store = getPreviewStore();
 
   // Strict ownership check: homeowner can only register residents under their own unit!
-  const ownsUnit = store.unitOwners.some(
-    (uo) =>
-      uo.homeowner_id === homeownerId &&
-      uo.unit_id === input.unitId &&
-      uo.is_current,
-  );
-  if (!ownsUnit) {
-    throw new ServiceError(
-      "Access not allowed. You can only register residents under your own assigned unit.",
-      403,
-    );
-  }
+  await verifyHomeownerOwnsUnit(homeownerId, input.unitId);
 
   const result = await createResident(
     { ...input, homeownerId },
@@ -565,6 +906,10 @@ export async function addHomeownerVehicle(params: {
 }): Promise<PreviewHomeownerVehicleRow> {
   const plate = params.plateNumber.trim().toUpperCase();
   const now = new Date().toISOString();
+
+  if (params.unitId) {
+    await verifyHomeownerOwnsUnit(params.homeownerId, params.unitId);
+  }
 
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
@@ -608,7 +953,7 @@ export async function addHomeownerVehicle(params: {
     throw new ServiceError(
       error?.code === "23505"
         ? "A vehicle with this plate number is already registered."
-        : (error?.message ?? "Unable to save vehicle."),
+        : "Unable to save vehicle.",
       error?.code === "23505" ? 409 : 400,
     );
   }
@@ -649,6 +994,10 @@ export async function addHomeownerPet(params: {
 }): Promise<PreviewHomeownerPetRow> {
   const now = new Date().toISOString();
 
+  if (params.unitId) {
+    await verifyHomeownerOwnsUnit(params.homeownerId, params.unitId);
+  }
+
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
     const row: PreviewHomeownerPetRow = {
@@ -682,7 +1031,7 @@ export async function addHomeownerPet(params: {
     .single<PreviewHomeownerPetRow>();
 
   if (error || !data) {
-    throw new ServiceError(error?.message ?? "Unable to save pet.", 400);
+    throw new ServiceError("Unable to save pet.", 400);
   }
   return data;
 }

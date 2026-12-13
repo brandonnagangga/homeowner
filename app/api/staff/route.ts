@@ -190,6 +190,18 @@ export async function PATCH(request: NextRequest) {
   const auth = await requireApiPermission("staff:manage");
   if (!auth.ok) return auth.response;
 
+  const rate = checkRateLimit(
+    `staff-toggle:${auth.context.profile.id}`,
+    30,
+    15 * 60 * 1000,
+  );
+  if (!rate.allowed) {
+    return NextResponse.json(
+      { error: "Too many account status requests. Wait before trying again." },
+      { status: 429, headers: { "Retry-After": String(rate.retryAfterSeconds) } },
+    );
+  }
+
   const body = await request.json().catch(() => null);
   const parsed = toggleStaffSchema.safeParse(body);
   if (!parsed.success) {
