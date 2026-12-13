@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { Building2 } from "lucide-react";
+import { SignOutButton } from "@/components/auth/sign-out-button";
 import { AppShell } from "@/components/layout/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireHomeownerForSetup } from "@/lib/auth";
@@ -31,9 +32,12 @@ async function HomeownerLayoutContent({
               </span>
             </div>
           </div>
-          <span className="text-xs font-semibold text-[#4B5563]">
-            {profile.email}
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="hidden text-xs font-semibold text-[#4B5563] sm:inline">
+              {profile.email}
+            </span>
+            <SignOutButton />
+          </div>
         </header>
         <main className="p-4 sm:p-6">{children}</main>
       </div>
