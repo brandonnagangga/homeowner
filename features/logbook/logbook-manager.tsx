@@ -599,7 +599,7 @@ export function LogbookManager({
                     </Badge>
                     {l.duration_minutes !== null ? (
                       <span className="font-semibold text-[#4B5563]">
-                        Duration: {l.duration_minutes} min
+                        Time Inside: {l.duration_minutes} min
                       </span>
                     ) : null}
                   </div>
@@ -617,7 +617,7 @@ export function LogbookManager({
                     <TableHead>Check-In</TableHead>
                     <TableHead>Check-Out</TableHead>
                     <TableHead>Method</TableHead>
-                    <TableHead>Duration</TableHead>
+                    <TableHead>Time Inside</TableHead>
                     <TableHead>Status</TableHead>
                   </TableRow>
                 </TableHeader>
