@@ -61,12 +61,23 @@ export async function POST(request: NextRequest) {
   }
 
   const supabase = await createServerSupabaseClient();
+  const normalizedEmail = parsed.data.email.trim().toLowerCase();
   const { data, error } = await supabase.auth.signInWithPassword({
-    email: parsed.data.email,
+    email: normalizedEmail,
     password: parsed.data.password,
   });
 
   if (error || !data.user) {
+    const msg = error?.message?.toLowerCase() ?? "";
+    if (msg.includes("email not confirmed")) {
+      return NextResponse.json(
+        {
+          error:
+            "This account email is not confirmed yet. Ask the administrator to change your password in Register Account to activate it.",
+        },
+        { status: 403 },
+      );
+    }
     return NextResponse.json(
       { error: "Invalid email address or password." },
       { status: 401 },

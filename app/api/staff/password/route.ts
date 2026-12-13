@@ -110,12 +110,16 @@ export async function POST(request: NextRequest) {
   const { error: updateError } =
     await adminClient.auth.admin.updateUserById(parsed.data.userId, {
       password: parsed.data.newPassword,
+      email_confirm: true,
     });
 
   if (updateError) {
     return NextResponse.json(
-      { error: "Unable to update the password. Try again." },
-      { status: 500 },
+      {
+        error:
+          updateError.message || "Unable to update the password. Try again.",
+      },
+      { status: 400 },
     );
   }
 

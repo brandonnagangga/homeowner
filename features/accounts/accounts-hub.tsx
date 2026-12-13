@@ -7,6 +7,8 @@ import {
   Building2,
   Copy,
   ExternalLink,
+  Eye,
+  EyeOff,
   KeyRound,
   Plus,
   ShieldCheck,
@@ -94,6 +96,7 @@ export function AccountsHub({
   const [guardName, setGuardName] = React.useState("");
   const [guardEmail, setGuardEmail] = React.useState("");
   const [guardPassword, setGuardPassword] = React.useState("");
+  const [showGuardPassword, setShowGuardPassword] = React.useState(false);
   const [guardRole, setGuardRole] = React.useState<"staff" | "admin">("staff");
   const [creatingGuard, setCreatingGuard] = React.useState(false);
 
@@ -631,15 +634,32 @@ export function AccountsHub({
                 <Label htmlFor="g-pass" required>
                   Password
                 </Label>
-                <Input
-                  id="g-pass"
-                  type="password"
-                  minLength={8}
-                  placeholder="At least 8 characters"
-                  value={guardPassword}
-                  onChange={(e) => setGuardPassword(e.target.value)}
-                  required
-                />
+                <div className="relative">
+                  <Input
+                    id="g-pass"
+                    type={showGuardPassword ? "text" : "password"}
+                    minLength={8}
+                    placeholder="At least 8 characters"
+                    value={guardPassword}
+                    onChange={(e) => setGuardPassword(e.target.value)}
+                    required
+                    className="pr-10"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowGuardPassword((prev) => !prev)}
+                    aria-label={
+                      showGuardPassword ? "Hide password" : "Show password"
+                    }
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#4B5563] hover:text-[#111827]"
+                  >
+                    {showGuardPassword ? (
+                      <EyeOff className="h-4 w-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="h-4 w-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
               <div className="sm:col-span-2">
                 <Button type="submit" disabled={creatingGuard}>

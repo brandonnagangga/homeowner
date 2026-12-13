@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Building2, Loader2, Lock } from "lucide-react";
+import { AlertCircle, Building2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import {
   isTurnstileClientEnabled,
   TurnstileWidget,
@@ -24,6 +24,7 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [showPassword, setShowPassword] = React.useState(false);
   const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
   const [turnstileResetKey, setTurnstileResetKey] = React.useState(0);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
@@ -142,27 +143,37 @@ export default function LoginPage() {
             </div>
 
             <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="password" required>
-                  Password
-                </Label>
-                <Link
-                  href="/forgot-password"
-                  className="text-xs font-medium text-[#15803D] hover:underline"
+              <Label htmlFor="password" required>
+                Password
+              </Label>
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  placeholder="Enter your password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                  className="pr-10"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-1 text-[#4B5563] hover:text-[#111827]"
                 >
-                  Forgot Password?
-                </Link>
+                  {showPassword ? (
+                    <EyeOff className="h-4 w-4" aria-hidden="true" />
+                  ) : (
+                    <Eye className="h-4 w-4" aria-hidden="true" />
+                  )}
+                </button>
               </div>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                placeholder="Enter your password"
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                required
-              />
+              <p className="text-xs text-[#64748B]">
+                Forgot your password? Ask your administrator to reset it.
+              </p>
             </div>
 
             <TurnstileWidget
