@@ -82,7 +82,7 @@ export function NotificationBell() {
           <div
             role="dialog"
             aria-label="Recent check-in and check-out activity"
-            className="absolute right-0 z-50 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl border border-[#D1D5DB] bg-white shadow-xl sm:w-96"
+            className="fixed inset-x-3 top-16 z-50 rounded-xl border border-[#D1D5DB] bg-white shadow-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-auto sm:mt-2 sm:w-96"
           >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] px-4 py-3">
               <span className="text-sm font-bold text-[#111827]">
