@@ -574,10 +574,10 @@ export function PropertiesManager({
               <p className="text-sm text-[#64748B]">
                 No homeowners registered yet.{" "}
                 <Link
-                  href="/homeowners"
+                  href="/accounts"
                   className="font-medium text-[#15803D] underline"
                 >
-                  Register a homeowner first.
+                  Invite a homeowner first.
                 </Link>
               </p>
             ) : (

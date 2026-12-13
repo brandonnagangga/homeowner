@@ -124,7 +124,6 @@ export function getNavItemsForRole(role: UserRole): NavItem[] {
 
 export function getPageTitleForPath(pathname: string): string {
   if (pathname.startsWith("/homeowner/setup")) return "Account Setup";
-  if (pathname.startsWith("/homeowner/check-in")) return "Check In / Out";
   const all = [...HOMEOWNER_NAV_ITEMS, ...GUARD_NAV_ITEMS, ...ADMIN_NAV_ITEMS];
   const match = all.find(
     (item) => pathname === item.href || pathname.startsWith(`${item.href}/`),
