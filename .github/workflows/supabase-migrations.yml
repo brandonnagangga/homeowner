@@ -44,4 +44,4 @@ jobs:
         run: |
           export SUPABASE_ACCESS_TOKEN="$(printf '%s' "$RAW_ACCESS_TOKEN" | tr -d '\r\n"'\'' ')"
           export SUPABASE_DB_PASSWORD="$(printf '%s' "$RAW_DB_PASSWORD" | tr -d '\r\n"'\'' ')"
-          supabase db push --include-all
+          supabase db push --remote --include-all
