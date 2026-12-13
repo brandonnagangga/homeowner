@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Clock,
   LogIn,
   LogOut,
@@ -35,8 +36,13 @@ export function HomeownerDashboardClient({
   const [liveDistanceKm, setLiveDistanceKm] = React.useState<number | null>(
     null,
   );
+  const [locationBlocked, setLocationBlocked] = React.useState(false);
+  const [lastDistanceBanner, setLastDistanceBanner] = React.useState<{
+    isFarAway: boolean;
+    summary: string;
+  } | null>(null);
   const [locationNotice, setLocationNotice] = React.useState<string>(
-    "Location is requested only when you select Check In or Check Out. Distance is recorded for monitoring only.",
+    "Location access is required to check in or check out. Distance is calculated from the set location.",
   );
   const [submitting, setSubmitting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{
@@ -53,13 +59,17 @@ export function HomeownerDashboardClient({
     timestampMs: number;
   } | null> {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocationNotice("Location unavailable on this browser. Continuing transaction.");
+      setLocationBlocked(true);
+      setLocationNotice(
+        "Location services are not available on this browser. Turn on location or ask a guard for assistance.",
+      );
       return null;
     }
 
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          setLocationBlocked(false);
           const coords = {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
@@ -80,12 +90,13 @@ export function HomeownerDashboardClient({
         },
         () => {
           setLiveDistanceKm(null);
+          setLocationBlocked(true);
           setLocationNotice(
-            "Location permission denied or unavailable. Transaction will record location as unavailable.",
+            "Location is turned off or permission was denied. Turn on location access to check in or check out.",
           );
           resolve(null);
         },
-        { enableHighAccuracy: true, timeout: 6000 },
+        { enableHighAccuracy: true, timeout: 8000 },
       );
     });
   }
@@ -96,6 +107,14 @@ export function HomeownerDashboardClient({
 
     try {
       const coords = await requestDeviceCoordinates();
+      if (!coords) {
+        setFeedback({
+          type: "error",
+          text: "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
+        });
+        return;
+      }
+
       const response = await fetch("/api/homeowner/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -108,6 +127,8 @@ export function HomeownerDashboardClient({
         data?: {
           message: string;
           formattedDistance: string;
+          isFarAway: boolean;
+          distanceSummary: string;
           action: "check_in" | "check_out";
         };
         error?: string;
@@ -124,9 +145,13 @@ export function HomeownerDashboardClient({
       setEntryStatus(
         payload.data.action === "check_in" ? "checked_in" : "checked_out",
       );
+      setLastDistanceBanner({
+        isFarAway: payload.data.isFarAway,
+        summary: payload.data.distanceSummary,
+      });
       setFeedback({
         type: "success",
-        text: `${payload.data.message} Recorded distance: ${payload.data.formattedDistance}.`,
+        text: payload.data.message,
       });
       router.refresh();
     } catch {
@@ -136,22 +161,39 @@ export function HomeownerDashboardClient({
     }
   }
 
+  const refName = context.referenceLocation?.name ?? "registered location";
+  const radiusKm = (context.referenceLocation?.allowedRadiusMeters ?? 50) / 1000;
   const distanceDisplay =
     liveDistanceKm !== null
-      ? formatDistanceKm(liveDistanceKm)
+      ? liveDistanceKm > radiusKm
+        ? `${formatDistanceKm(liveDistanceKm)} far away from ${refName}`
+        : `${formatDistanceKm(liveDistanceKm)} (At ${refName})`
       : context.lastDistanceLabel;
 
   const recentItems = [
-    ...context.residentLogs.slice(0, 4).map((l) => ({
-      id: l.id,
-      title: l.snapshot_resident_name,
-      subtitle:
+    ...context.residentLogs.slice(0, 4).map((l) => {
+      const refLocName = l.snapshot_reference_location ?? refName;
+      const dist =
         l.entry_status === "checked_in"
-          ? `Checked in · ${formatDistanceKm(l.check_in_distance_km)}`
-          : `Checked out · ${formatDistanceKm(l.check_out_distance_km)}`,
-      status: l.entry_status,
-      timestamp: l.check_out_at ?? l.check_in_at,
-    })),
+          ? l.check_in_distance_km
+          : l.check_out_distance_km;
+      const distText =
+        dist !== null
+          ? dist > radiusKm
+            ? `${formatDistanceKm(dist)} far away from ${refLocName}`
+            : formatDistanceKm(dist)
+          : "Location unavailable";
+      return {
+        id: l.id,
+        title: l.snapshot_resident_name,
+        subtitle:
+          l.entry_status === "checked_in"
+            ? `Checked in · ${distText}`
+            : `Checked out · ${distText}`,
+        status: l.entry_status,
+        timestamp: l.check_out_at ?? l.check_in_at,
+      };
+    }),
     ...context.guestLogs.slice(0, 4).map((g) => ({
       id: g.id,
       title: `${g.snapshot_guest_name} (Guest)`,
@@ -208,8 +250,37 @@ export function HomeownerDashboardClient({
             </p>
           </div>
 
-          <p className="rounded-lg bg-[#F5F8F6] px-3 py-2 text-xs text-[#64748B]">
-            Your distance does not restrict check-in or check-out.{" "}
+          {locationBlocked ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEE2E2]/70 p-3.5 text-xs font-semibold text-[#991B1B]"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+              <div>
+                <p className="font-bold">Location Required</p>
+                <p className="mt-0.5 font-medium">
+                  Turn on your device location and allow browser permission to
+                  check in or check out. Ask a guard for assistance if you
+                  cannot enable location.
+                </p>
+              </div>
+            </div>
+          ) : null}
+
+          {lastDistanceBanner ? (
+            <div
+              className={
+                lastDistanceBanner.isFarAway
+                  ? "flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/80 p-3.5 text-xs font-bold text-[#92400E]"
+                  : "flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/70 p-3.5 text-xs font-bold text-[#15803D]"
+              }
+            >
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
+              <span>{lastDistanceBanner.summary}</span>
+            </div>
+          ) : null}
+
+          <p className="rounded-lg bg-[#F5F8F6] px-3 py-2 text-xs font-medium text-[#4B5563]">
             {locationNotice}
           </p>
 

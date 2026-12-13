@@ -40,6 +40,7 @@ export interface HomeownerPortalContext {
     name: string;
     latitude: number;
     longitude: number;
+    allowedRadiusMeters: number;
   } | null;
   currentEntryStatus: "checked_in" | "checked_out";
   openCheckInAt: string | null;
@@ -271,6 +272,7 @@ export async function getHomeownerPortalContext(
           name: activeLocation.name,
           latitude: activeLocation.latitude,
           longitude: activeLocation.longitude,
+          allowedRadiusMeters: activeLocation.allowed_radius_meters,
         }
       : null,
     currentEntryStatus: openLog ? "checked_in" : "checked_out",
@@ -293,6 +295,8 @@ export async function processHomeownerSelfCheckInOut(params: {
   action: "check_in" | "check_out";
   distanceKm: number | null;
   formattedDistance: string;
+  isFarAway: boolean;
+  distanceSummary: string;
   locationAvailability: "available" | "unavailable";
   referenceLocationName: string;
   recordedAt: string;
@@ -300,6 +304,18 @@ export async function processHomeownerSelfCheckInOut(params: {
   const { homeownerId, action, coordinates, actorEmail } = params;
   if (homeownerId === PREVIEW_HOMEOWNER_ID) {
     ensurePreviewHomeownerSeed();
+  }
+
+  // Block self-service check-in and check-out when location is turned off or unavailable
+  if (
+    !coordinates ||
+    !Number.isFinite(coordinates.latitude) ||
+    !Number.isFinite(coordinates.longitude)
+  ) {
+    throw new ServiceError(
+      "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
+      400,
+    );
   }
 
   const store = getPreviewStore();
@@ -320,13 +336,23 @@ export async function processHomeownerSelfCheckInOut(params: {
   const referenceLoc = store.locations.find((l) => l.status === "active") ?? null;
   const refName = referenceLoc?.name ?? "No reference location configured";
 
-  // Non-restrictive Haversine distance monitoring: NEVER rejects by distance!
+  // Non-restrictive Haversine distance monitoring: calculates km from set location
   const geo = evaluateReferenceDistance(
     coordinates,
     referenceLoc
       ? { latitude: referenceLoc.latitude, longitude: referenceLoc.longitude }
       : null,
   );
+
+  const radiusKm = (referenceLoc?.allowed_radius_meters ?? 50) / 1000;
+  const isFarAway =
+    geo.distanceKm !== null && referenceLoc !== null && geo.distanceKm > radiusKm;
+  const distanceSummary =
+    geo.distanceKm !== null && referenceLoc !== null
+      ? isFarAway
+        ? `${geo.formattedDistance} far away from ${refName}`
+        : `At ${refName} (${geo.formattedDistance})`
+      : geo.formattedDistance;
 
   const now = new Date();
   const nowIso = now.toISOString();
@@ -399,10 +425,14 @@ export async function processHomeownerSelfCheckInOut(params: {
     summary.resident_check_in_count += 1;
 
     return {
-      message: "Check-in successful.",
+      message: isFarAway
+        ? `Check-in successful. You are ${distanceSummary}.`
+        : "Check-in successful.",
       action: "check_in",
       distanceKm: geo.distanceKm,
       formattedDistance: geo.formattedDistance,
+      isFarAway,
+      distanceSummary,
       locationAvailability: geo.availability,
       referenceLocationName: refName,
       recordedAt: nowIso,
@@ -446,10 +476,14 @@ export async function processHomeownerSelfCheckInOut(params: {
   summary.resident_check_out_count += 1;
 
   return {
-    message: "Check-out successful.",
+    message: isFarAway
+      ? `Check-out successful. You are ${distanceSummary}.`
+      : "Check-out successful.",
     action: "check_out",
     distanceKm: geo.distanceKm,
     formattedDistance: geo.formattedDistance,
+    isFarAway,
+    distanceSummary,
     locationAvailability: geo.availability,
     referenceLocationName: refName,
     recordedAt: nowIso,

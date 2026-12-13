@@ -130,17 +130,29 @@ describe("Invitation-based homeowner registration and admin approval", () => {
 });
 
 describe("Homeowner self-service check-in/out, ownership isolation, and distance preservation", () => {
-  it("allows check-in/out near, far, and without location; blocks cross-homeowner access; preserves historical km distances", async () => {
+  it("blocks self-service when location is off, reports far-away distance from set location, isolates ownership, and preserves historical km distances", async () => {
     ensurePreviewHomeownerSeed();
 
-    // Check-in far away (2+ km) -> ALLOWED
+    // Location turned off / denied -> BLOCKED for self-service check-in
+    await expect(
+      processHomeownerSelfCheckInOut({
+        homeownerId: PREVIEW_HOMEOWNER_ID,
+        action: "check_in",
+        coordinates: null,
+        actorEmail: "homeowner.preview@local.test",
+      }),
+    ).rejects.toThrow("Turn on location access to check in or check out.");
+
+    // Check-in far away (2+ km) -> ALLOWED with far-away message
     const farIn = await processHomeownerSelfCheckInOut({
       homeownerId: PREVIEW_HOMEOWNER_ID,
       action: "check_in",
       coordinates: { latitude: 14.621, longitude: 120.9842, accuracyMeters: 15 },
       actorEmail: "homeowner.preview@local.test",
     });
-    expect(farIn.message).toBe("Check-in successful.");
+    expect(farIn.message).toContain("Check-in successful.");
+    expect(farIn.isFarAway).toBe(true);
+    expect(farIn.distanceSummary).toContain("far away from");
     expect(farIn.distanceKm!).toBeGreaterThan(2.0);
     const recordedCheckInKm = farIn.distanceKm!;
 
@@ -149,21 +161,34 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
       processHomeownerSelfCheckInOut({
         homeownerId: PREVIEW_HOMEOWNER_ID,
         action: "check_in",
-        coordinates: null,
+        coordinates: { latitude: 14.621, longitude: 120.9842, accuracyMeters: 15 },
         actorEmail: "homeowner.preview@local.test",
       }),
     ).rejects.toThrow("You have already checked in.");
 
-    // Check-out with location unavailable -> ALLOWED, records null distance
-    const unavailableOut = await processHomeownerSelfCheckInOut({
+    // Location turned off / denied -> BLOCKED for self-service check-out too
+    await expect(
+      processHomeownerSelfCheckInOut({
+        homeownerId: PREVIEW_HOMEOWNER_ID,
+        action: "check_out",
+        coordinates: null,
+        actorEmail: "homeowner.preview@local.test",
+      }),
+    ).rejects.toThrow("Turn on location access to check in or check out.");
+
+    // Check-out ~1 km away from reference location -> ALLOWED and reports far away from set location
+    const farOut = await processHomeownerSelfCheckInOut({
       homeownerId: PREVIEW_HOMEOWNER_ID,
       action: "check_out",
-      coordinates: null,
+      coordinates: { latitude: 14.6085, longitude: 120.9842, accuracyMeters: 12 },
       actorEmail: "homeowner.preview@local.test",
     });
-    expect(unavailableOut.message).toBe("Check-out successful.");
-    expect(unavailableOut.locationAvailability).toBe("unavailable");
-    expect(unavailableOut.distanceKm).toBeNull();
+    expect(farOut.message).toContain("Check-out successful.");
+    expect(farOut.isFarAway).toBe(true);
+    expect(farOut.distanceSummary).toMatch(/^\d+\.\d{2} km far away from /);
+    expect(farOut.locationAvailability).toBe("available");
+    expect(farOut.distanceKm!).toBeCloseTo(1.0, 1);
+    const recordedCheckOutKm = farOut.distanceKm!;
 
     // Ownership isolation: another homeowner's unit cannot be accessed
     const otherBldg = await createBuilding({ buildingNo: "9" });
@@ -265,10 +290,13 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
       recordedCheckInKm,
       4,
     );
-    expect(overview.historicalResidentLogs[0].check_out_distance_km).toBeNull();
+    expect(overview.historicalResidentLogs[0].check_out_distance_km).toBeCloseTo(
+      recordedCheckOutKm,
+      4,
+    );
     expect(
       overview.historicalResidentLogs[0].check_out_location_availability,
-    ).toBe("unavailable");
+    ).toBe("available");
   });
 
   it("supports guard-assisted resident and guest check-in/out without QR codes or guard GPS", async () => {

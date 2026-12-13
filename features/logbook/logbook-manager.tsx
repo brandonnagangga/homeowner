@@ -569,11 +569,9 @@ export function LogbookManager({
                         {new Date(l.check_in_at).toLocaleString()}
                       </div>
                       <div className="text-[#4B5563]">
-                        {l.snapshot_reference_location ??
-                          l.snapshot_check_in_location}{" "}
-                        ·{" "}
-                        {l.check_in_location_availability === "available"
-                          ? formatDistanceKm(l.check_in_distance_km)
+                        {l.check_in_location_availability === "available" &&
+                        l.check_in_distance_km !== null
+                          ? `${formatDistanceKm(l.check_in_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_in_location}`
                           : "Location unavailable"}
                       </div>
                     </TableCell>
@@ -584,8 +582,9 @@ export function LogbookManager({
                             {new Date(l.check_out_at).toLocaleString()}
                           </div>
                           <div className="text-[#4B5563]">
-                            {l.check_out_location_availability === "available"
-                              ? formatDistanceKm(l.check_out_distance_km)
+                            {l.check_out_location_availability === "available" &&
+                            l.check_out_distance_km !== null
+                              ? `${formatDistanceKm(l.check_out_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_out_location ?? "location"}`
                               : "Location unavailable"}
                           </div>
                         </>
