@@ -9,7 +9,12 @@ import { isSupabaseConfigured } from "@/lib/env";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { createHomeownerHouseholdResident } from "@/services/homeowner-portal.service";
 import { ServiceError } from "@/services/property.service";
-import { optionalTextSchema, requiredTextSchema } from "@/validations/common";
+import {
+  optionalPhoneDigitsSchema,
+  optionalTextSchema,
+  requiredPhoneDigitsSchema,
+  requiredTextSchema,
+} from "@/validations/common";
 
 const setupSchema = z.object({
   relationshipToOwner: requiredTextSchema("Relationship to Owner", 80).default(
@@ -22,13 +27,15 @@ const setupSchema = z.object({
   dateOfBirth: optionalTextSchema(20),
   gender: optionalTextSchema(30),
   civilStatus: optionalTextSchema(30),
-  mobileNumber: optionalTextSchema(30),
+  mobileNumber: optionalPhoneDigitsSchema("Mobile Number"),
   companyName: optionalTextSchema(120),
   position: optionalTextSchema(100),
   workAddress: optionalTextSchema(250),
   emergencyFirstName: requiredTextSchema("Emergency Contact First Name", 80),
   emergencyLastName: requiredTextSchema("Emergency Contact Last Name", 80),
-  emergencyContactNumber: requiredTextSchema("Emergency Contact Number", 30),
+  emergencyContactNumber: requiredPhoneDigitsSchema(
+    "Emergency Contact Number",
+  ),
   emergencyRelationship: requiredTextSchema(
     "Emergency Contact Relationship",
     60,

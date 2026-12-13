@@ -486,9 +486,15 @@ export function GuardCheckInConsole({
                     <Label htmlFor="g-mobile">Contact Number</Label>
                     <Input
                       id="g-mobile"
-                      placeholder="Optional"
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={15}
+                      placeholder="09XXXXXXXXX (numbers only)"
                       value={mobileNumber}
-                      onChange={(e) => setMobileNumber(e.target.value)}
+                      onChange={(e) =>
+                        setMobileNumber(e.target.value.replace(/\D/g, ""))
+                      }
                     />
                   </div>
                   <div className="space-y-1.5">

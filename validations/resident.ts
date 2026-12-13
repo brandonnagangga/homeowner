@@ -1,5 +1,11 @@
 import { z } from "zod";
-import { optionalTextSchema, requiredTextSchema, uuidSchema } from "./common";
+import {
+  optionalPhoneDigitsSchema,
+  optionalTextSchema,
+  requiredPhoneDigitsSchema,
+  requiredTextSchema,
+  uuidSchema,
+} from "./common";
 import { recordStatusSchema } from "./property";
 
 export const createResidentSchema = z.object({
@@ -16,7 +22,7 @@ export const createResidentSchema = z.object({
     .or(z.literal("")),
   gender: optionalTextSchema(30),
   civilStatus: optionalTextSchema(30),
-  mobileNumber: optionalTextSchema(30),
+  mobileNumber: optionalPhoneDigitsSchema("Mobile Number"),
   email: z
     .string()
     .trim()
@@ -33,7 +39,9 @@ export const createResidentSchema = z.object({
   emergencyFirstName: requiredTextSchema("Emergency Contact First Name", 80),
   emergencyMiddleName: optionalTextSchema(80),
   emergencySuffix: optionalTextSchema(20),
-  emergencyContactNumber: requiredTextSchema("Emergency Contact Number", 30),
+  emergencyContactNumber: requiredPhoneDigitsSchema(
+    "Emergency Contact Number",
+  ),
   emergencyRelationship: requiredTextSchema("Emergency Contact Relationship", 60),
 
   // Tab 3 — Property Information

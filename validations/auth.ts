@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { optionalTextSchema, requiredTextSchema, uuidSchema } from "./common";
+import {
+  optionalPhoneDigitsSchema,
+  optionalTextSchema,
+  requiredTextSchema,
+  uuidSchema,
+} from "./common";
 
 export const loginSchema = z.object({
   email: z
@@ -32,7 +37,7 @@ export const registerHomeownerSchema = z
       .trim()
       .min(1, "Email address is required.")
       .email("Enter a valid email address."),
-    mobileNumber: optionalTextSchema(30),
+    mobileNumber: optionalPhoneDigitsSchema("Mobile Number"),
     requestedBuildingNo: requiredTextSchema("Building No.", 40),
     requestedUnitNo: requiredTextSchema("Unit No.", 40),
     password: z

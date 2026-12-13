@@ -382,8 +382,15 @@ export function MyResidentsManager({
                     <Label htmlFor="hr-mobile">Mobile Number</Label>
                     <Input
                       id="hr-mobile"
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={15}
+                      placeholder="09XXXXXXXXX (numbers only)"
                       value={mobileNumber}
-                      onChange={(e) => setMobileNumber(e.target.value)}
+                      onChange={(e) =>
+                        setMobileNumber(e.target.value.replace(/\D/g, ""))
+                      }
                     />
                   </div>
                   <div className="space-y-1.5">
@@ -423,9 +430,16 @@ export function MyResidentsManager({
                     </Label>
                     <Input
                       id="hr-em-phone"
+                      type="tel"
+                      inputMode="numeric"
+                      pattern="[0-9]*"
+                      maxLength={15}
+                      placeholder="09XXXXXXXXX (numbers only)"
                       value={emergencyContactNumber}
                       onChange={(e) =>
-                        setEmergencyContactNumber(e.target.value)
+                        setEmergencyContactNumber(
+                          e.target.value.replace(/\D/g, ""),
+                        )
                       }
                       required
                     />

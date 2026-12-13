@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { optionalTextSchema, requiredTextSchema, uuidSchema } from "./common";
+import {
+  optionalPhoneDigitsSchema,
+  optionalTextSchema,
+  requiredTextSchema,
+  uuidSchema,
+} from "./common";
 
 export const visitPurposeSchema = z.enum([
   "Family Visit",
@@ -15,7 +20,7 @@ export const registerGuestVisitSchema = z.object({
   middleName: optionalTextSchema(80),
   lastName: requiredTextSchema("Guest Last Name", 80),
   suffix: optionalTextSchema(20),
-  mobileNumber: optionalTextSchema(30),
+  mobileNumber: optionalPhoneDigitsSchema("Contact Number"),
   hostResidentId: uuidSchema,
   purposeOfVisit: visitPurposeSchema,
   purposeNotes: optionalTextSchema(250),

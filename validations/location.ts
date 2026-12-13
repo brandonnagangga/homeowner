@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { optionalTextSchema, requiredTextSchema, uuidSchema } from "./common";
+import {
+  optionalPhoneDigitsSchema,
+  optionalTextSchema,
+  requiredTextSchema,
+  uuidSchema,
+} from "./common";
 import { visitPurposeSchema } from "./guest";
 
 export const transactionTypeSchema = z.enum(["check_in", "check_out", "both"]);
@@ -37,7 +42,7 @@ export const guardCheckInOutSchema = z.discriminatedUnion("subject", [
     middleName: optionalTextSchema(80),
     lastName: requiredTextSchema("Last Name", 80),
     suffix: optionalTextSchema(20),
-    mobileNumber: optionalTextSchema(30),
+    mobileNumber: optionalPhoneDigitsSchema("Contact Number"),
     hostResidentId: uuidSchema,
     purposeOfVisit: visitPurposeSchema,
     purposeNotes: optionalTextSchema(250),

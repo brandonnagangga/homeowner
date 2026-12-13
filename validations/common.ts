@@ -21,3 +21,17 @@ export const optionalTextSchema = (maxLength = 150) =>
     .max(maxLength, `Value must not exceed ${maxLength} characters.`)
     .optional()
     .or(z.literal(""));
+
+export const requiredPhoneDigitsSchema = (label = "Contact Number") =>
+  z
+    .string()
+    .trim()
+    .regex(/^\d{7,15}$/, `${label} must contain numbers only (7 to 15 digits).`);
+
+export const optionalPhoneDigitsSchema = (label = "Contact Number") =>
+  z
+    .string()
+    .trim()
+    .regex(/^\d{7,15}$/, `${label} must contain numbers only (7 to 15 digits).`)
+    .optional()
+    .or(z.literal(""));

@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { optionalTextSchema, requiredTextSchema, uuidSchema } from "./common";
+import {
+  optionalPhoneDigitsSchema,
+  optionalTextSchema,
+  requiredTextSchema,
+  uuidSchema,
+} from "./common";
 
 export const recordStatusSchema = z.enum(["active", "inactive", "archived"]);
 
@@ -32,7 +37,7 @@ export const createHomeownerSchema = z.object({
   firstName: requiredTextSchema("First Name", 80),
   middleName: optionalTextSchema(80),
   suffix: optionalTextSchema(20),
-  mobileNumber: optionalTextSchema(30),
+  mobileNumber: optionalPhoneDigitsSchema("Mobile Number"),
   email: z
     .string()
     .trim()
@@ -47,7 +52,7 @@ export const updateHomeownerSchema = z.object({
   firstName: requiredTextSchema("First Name", 80).optional(),
   middleName: optionalTextSchema(80),
   suffix: optionalTextSchema(20),
-  mobileNumber: optionalTextSchema(30),
+  mobileNumber: optionalPhoneDigitsSchema("Mobile Number"),
   email: z
     .string()
     .trim()
