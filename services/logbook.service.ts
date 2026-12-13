@@ -18,6 +18,7 @@ import {
 } from "@/lib/export-security";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ServiceError } from "@/services/property.service";
+import { uuidSchema } from "@/validations/common";
 
 export interface LogbookOverviewData {
   residentLogs: PreviewResidentLogRow[];
@@ -134,12 +135,31 @@ export async function generateWeeklyExcelExport(params: {
             l.check_in_at <= endIso,
         );
 
-  const store = getPreviewStore();
-  store.sequences.exportBatch += 1;
-  const exportCode = `EXP-${startDate.replaceAll("-", "")}-${String(store.sequences.exportBatch).padStart(3, "0")}`;
-  const associationIdentifier = String(
-    store.settings.association_identifier ?? "ASSOC-001",
-  );
+  let exportCode: string;
+  let associationIdentifier = "ASSOC-001";
+
+  if (isPreviewModeActive()) {
+    const store = getPreviewStore();
+    store.sequences.exportBatch += 1;
+    exportCode = `EXP-${startDate.replaceAll("-", "")}-${String(store.sequences.exportBatch).padStart(3, "0")}`;
+    associationIdentifier = String(
+      store.settings.association_identifier ?? "ASSOC-001",
+    );
+  } else {
+    const supabase = await createServerSupabaseClient();
+    const { data: settingRow } = await supabase
+      .from("settings")
+      .select("setting_value")
+      .eq("setting_key", "association_identifier")
+      .maybeSingle();
+    if (settingRow?.setting_value) {
+      associationIdentifier = String(settingRow.setting_value).replace(
+        /^"|"$/g,
+        "",
+      );
+    }
+    exportCode = `EXP-${startDate.replaceAll("-", "")}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+  }
   const formatVersion = "1.0";
   const fileName = `Resident-Guest-Logs_${startDate}_to_${endDate}.xlsx`;
   const exportDate = new Date().toISOString();
@@ -337,6 +357,7 @@ export async function generateWeeklyExcelExport(params: {
   const batchId = crypto.randomUUID();
 
   if (isPreviewModeActive()) {
+    const store = getPreviewStore();
     store.exportBatches.unshift({
       id: batchId,
       export_code: exportCode,
@@ -377,7 +398,7 @@ export async function generateWeeklyExcelExport(params: {
     });
   } else {
     const supabase = await createServerSupabaseClient();
-    await supabase.from("export_batches").insert({
+    const { error: batchErr } = await supabase.from("export_batches").insert({
       id: batchId,
       export_code: exportCode,
       start_date: startDate,
@@ -391,6 +412,39 @@ export async function generateWeeklyExcelExport(params: {
       guest_record_count: eligibleGuestLogs.length,
       manifest_hash: manifestHash,
       status: "exported",
+    });
+
+    if (batchErr) {
+      throw new ServiceError("Unable to record export batch.", 500);
+    }
+
+    // Tag eligible completed logs with exported_batch_id so Export & Delete only deletes these exact rows
+    const resIds = eligibleResidentLogs.map((r) => r.id);
+    if (resIds.length > 0) {
+      await supabase
+        .from("resident_logs")
+        .update({ exported_batch_id: batchId })
+        .in("id", resIds)
+        .eq("entry_status", "checked_out")
+        .not("check_out_at", "is", null);
+    }
+
+    const guestIds = eligibleGuestLogs.map((g) => g.id);
+    if (guestIds.length > 0) {
+      await supabase
+        .from("guest_logs")
+        .update({ exported_batch_id: batchId })
+        .in("id", guestIds)
+        .eq("entry_status", "checked_out")
+        .not("check_out_at", "is", null);
+    }
+
+    await supabase.from("audit_logs").insert({
+      actor_email: actorEmail,
+      action: "Weekly Export",
+      entity_type: "export_batch",
+      entity_id: exportCode,
+      reason: `Exported ${eligibleResidentLogs.length} resident and ${eligibleGuestLogs.length} guest completed logs`,
     });
   }
 
@@ -409,10 +463,67 @@ export async function deleteExportedBatchLogs(
   actorEmail: string,
 ): Promise<{ deletedCount: number; exportCode: string }> {
   if (!isPreviewModeActive()) {
-    throw new ServiceError(
-      "Connect Supabase and verify export batch before deleting records.",
-      400,
-    );
+    const supabase = await createServerSupabaseClient();
+    const { data: batch } = await supabase
+      .from("export_batches")
+      .select("id, export_code, status")
+      .eq("id", batchId)
+      .maybeSingle();
+
+    if (!batch) {
+      throw new ServiceError("Export batch not found.", 404);
+    }
+    if (batch.status === "deleted") {
+      throw new ServiceError(
+        "Records for this export batch were already deleted.",
+        409,
+      );
+    }
+
+    // Delete ONLY completed logs tagged with this export batch; never touch open entries or master records
+    const [{ data: deletedRes, error: resErr }, { data: deletedGuest, error: guestErr }] =
+      await Promise.all([
+        supabase
+          .from("resident_logs")
+          .delete()
+          .eq("exported_batch_id", batchId)
+          .eq("entry_status", "checked_out")
+          .not("check_out_at", "is", null)
+          .select("id"),
+        supabase
+          .from("guest_logs")
+          .delete()
+          .eq("exported_batch_id", batchId)
+          .eq("entry_status", "checked_out")
+          .not("check_out_at", "is", null)
+          .select("id"),
+      ]);
+
+    if (resErr || guestErr) {
+      throw new ServiceError("Unable to delete exported logs.", 500);
+    }
+
+    const deletedCount = (deletedRes?.length ?? 0) + (deletedGuest?.length ?? 0);
+    const nowIso = new Date().toISOString();
+
+    await supabase
+      .from("export_batches")
+      .update({
+        status: "deleted",
+        deleted_record_count: deletedCount,
+        deleted_at: nowIso,
+      })
+      .eq("id", batchId);
+
+    await supabase.from("audit_logs").insert({
+      actor_email: actorEmail,
+      action: "Exported Logs Deleted",
+      entity_type: "export_batch",
+      entity_id: String(batch.export_code),
+      reason: `Deleted ${deletedCount} completed logs after verified export`,
+    });
+
+    return { deletedCount, exportCode: String(batch.export_code) };
   }
 
   const store = getPreviewStore();
@@ -530,10 +641,21 @@ export async function importHistoricalExcelWorkbook(params: {
   const associationIdentifier = infoMap.get("Association Identifier") ?? "";
   const signature = infoMap.get("Data Integrity Signature") ?? "";
 
-  const store = getPreviewStore();
-  const expectedAssoc = String(
-    store.settings.association_identifier ?? "ASSOC-001",
-  );
+  let expectedAssoc = "ASSOC-001";
+  if (isPreviewModeActive()) {
+    const store = getPreviewStore();
+    expectedAssoc = String(store.settings.association_identifier ?? "ASSOC-001");
+  } else {
+    const supabase = await createServerSupabaseClient();
+    const { data: settingRow } = await supabase
+      .from("settings")
+      .select("setting_value")
+      .eq("setting_key", "association_identifier")
+      .maybeSingle();
+    if (settingRow?.setting_value) {
+      expectedAssoc = String(settingRow.setting_value).replace(/^"|"$/g, "");
+    }
+  }
 
   if (formatVersion !== "1.0") {
     throw new ServiceError("Unsupported export format version.", 400);
@@ -716,10 +838,196 @@ export async function importHistoricalExcelWorkbook(params: {
   let duplicateCount = 0;
   let invalidCount = 0;
 
-  store.sequences.importBatch += 1;
   const importBatchId = crypto.randomUUID();
-  const importCode = `IMP-${String(store.sequences.importBatch).padStart(4, "0")}`;
   const nowIso = new Date().toISOString();
+
+  if (!isPreviewModeActive()) {
+    const supabase = await createServerSupabaseClient();
+    const importCode = `IMP-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
+
+    const [
+      { data: opResRows },
+      { data: histResRows },
+      { data: opGuestRows },
+      { data: histGuestRows },
+      { data: residentLookupRows },
+    ] = await Promise.all([
+      supabase.from("resident_logs").select("id"),
+      supabase.from("historical_resident_logs").select("original_record_id"),
+      supabase.from("guest_logs").select("id"),
+      supabase.from("historical_guest_logs").select("original_record_id"),
+      supabase.from("residents").select("id, resident_code"),
+    ]);
+
+    const existingOpResIds = new Set((opResRows ?? []).map((r) => String(r.id)));
+    const existingHistResIds = new Set(
+      (histResRows ?? []).map((r) => String(r.original_record_id)),
+    );
+    const existingOpGuestIds = new Set(
+      (opGuestRows ?? []).map((g) => String(g.id)),
+    );
+    const existingHistGuestIds = new Set(
+      (histGuestRows ?? []).map((g) => String(g.original_record_id)),
+    );
+    const residentCodeToId = new Map(
+      (residentLookupRows ?? []).map((r) => [
+        String(r.resident_code),
+        String(r.id),
+      ]),
+    );
+
+    const resToInsert: Array<Record<string, unknown>> = [];
+    for (const r of parsedResidentRows) {
+      if (
+        !uuidSchema.safeParse(r.id).success ||
+        !r.checkInAt ||
+        !r.checkOutAt ||
+        r.checkOutAt < r.checkInAt
+      ) {
+        invalidCount += 1;
+        continue;
+      }
+      if (existingOpResIds.has(r.id) || existingHistResIds.has(r.id)) {
+        duplicateCount += 1;
+        continue;
+      }
+      existingHistResIds.add(r.id);
+      resToInsert.push({
+        original_record_id: r.id,
+        resident_id: residentCodeToId.get(r.residentCode) ?? null,
+        original_resident_code: r.residentCode || "UNKNOWN",
+        original_resident_name: r.residentName || "Unknown Resident",
+        original_building_no: r.buildingNo || "—",
+        original_unit_no: r.unitNo || "—",
+        check_in_at: r.checkInAt,
+        check_out_at: r.checkOutAt,
+        check_in_location: r.checkInLoc || "—",
+        check_out_location: r.checkOutLoc || "—",
+        check_in_latitude: r.inLat,
+        check_in_longitude: r.inLng,
+        check_in_distance_km: r.inDistKm,
+        check_in_accuracy_meters: r.inAcc,
+        check_in_location_availability: r.inAvail,
+        check_out_latitude: r.outLat,
+        check_out_longitude: r.outLng,
+        check_out_distance_km: r.outDistKm,
+        check_out_accuracy_meters: r.outAcc,
+        check_out_location_availability: r.outAvail,
+        original_reference_location: r.refLoc,
+        duration_minutes: Math.max(0, r.duration),
+        verification_method: r.method || "self_service",
+        original_export_code: exportCode,
+        import_batch_id: importBatchId,
+      });
+    }
+
+    const guestToInsert: Array<Record<string, unknown>> = [];
+    for (const g of parsedGuestRows) {
+      if (
+        !uuidSchema.safeParse(g.id).success ||
+        !uuidSchema.safeParse(g.visitId).success ||
+        !g.checkInAt ||
+        !g.checkOutAt ||
+        g.checkOutAt < g.checkInAt
+      ) {
+        invalidCount += 1;
+        continue;
+      }
+      if (existingOpGuestIds.has(g.id) || existingHistGuestIds.has(g.id)) {
+        duplicateCount += 1;
+        continue;
+      }
+      existingHistGuestIds.add(g.id);
+      guestToInsert.push({
+        original_record_id: g.id,
+        guest_id: null,
+        host_resident_id: residentCodeToId.get(g.hostCode) ?? null,
+        original_guest_code: g.guestCode || "UNKNOWN",
+        original_guest_name: g.guestName || "Guest",
+        original_guest_visit_id: g.visitId,
+        original_host_resident_code: g.hostCode || "UNKNOWN",
+        original_host_resident_name: g.hostName || "Unknown Resident",
+        original_building_no: g.buildingNo || "—",
+        original_unit_no: g.unitNo || "—",
+        purpose_of_visit: g.purpose || "Other",
+        check_in_at: g.checkInAt,
+        check_out_at: g.checkOutAt,
+        check_in_location: g.checkInLoc || "—",
+        check_out_location: g.checkOutLoc || "—",
+        check_in_latitude: g.inLat,
+        check_in_longitude: g.inLng,
+        check_in_distance_km: g.inDistKm,
+        check_in_accuracy_meters: g.inAcc,
+        check_in_location_availability: g.inAvail,
+        check_out_latitude: g.outLat,
+        check_out_longitude: g.outLng,
+        check_out_distance_km: g.outDistKm,
+        check_out_accuracy_meters: g.outAcc,
+        check_out_location_availability: g.outAvail,
+        original_reference_location: g.refLoc,
+        duration_minutes: Math.max(0, g.duration),
+        verification_method: g.method || "guard_assisted",
+        original_export_code: exportCode,
+        import_batch_id: importBatchId,
+      });
+    }
+
+    importedCount = resToInsert.length + guestToInsert.length;
+
+    const { error: batchErr } = await supabase.from("import_batches").insert({
+      id: importBatchId,
+      import_code: importCode,
+      original_export_code: exportCode,
+      file_name: fileName,
+      imported_record_count: importedCount,
+      duplicate_record_count: duplicateCount,
+      invalid_record_count: invalidCount,
+      removed_record_count: 0,
+      status: "imported",
+    });
+
+    if (batchErr) {
+      throw new ServiceError("Unable to record import batch.", 500);
+    }
+
+    if (resToInsert.length > 0) {
+      const { error: resInsErr } = await supabase
+        .from("historical_resident_logs")
+        .insert(resToInsert);
+      if (resInsErr) {
+        throw new ServiceError("Unable to save imported resident logs.", 500);
+      }
+    }
+
+    if (guestToInsert.length > 0) {
+      const { error: guestInsErr } = await supabase
+        .from("historical_guest_logs")
+        .insert(guestToInsert);
+      if (guestInsErr) {
+        throw new ServiceError("Unable to save imported guest logs.", 500);
+      }
+    }
+
+    await supabase.from("audit_logs").insert({
+      actor_email: actorEmail,
+      action: "Historical Import",
+      entity_type: "import_batch",
+      entity_id: importCode,
+      reason: `Imported ${importedCount} historical logs (${duplicateCount} duplicates skipped)`,
+    });
+
+    return {
+      importCode,
+      originalExportCode: exportCode,
+      importedCount,
+      duplicateCount,
+      invalidCount,
+    };
+  }
+
+  const store = getPreviewStore();
+  store.sequences.importBatch += 1;
+  const importCode = `IMP-${String(store.sequences.importBatch).padStart(4, "0")}`;
 
   const existingOpResIds = new Set(store.residentLogs.map((l) => l.id));
   const existingHistResIds = new Set(
