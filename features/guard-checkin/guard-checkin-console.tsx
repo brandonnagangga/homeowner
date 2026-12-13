@@ -47,9 +47,9 @@ export function GuardCheckInConsole({
 }) {
   const router = useRouter();
   const [data, setData] = React.useState(initialData);
-  const [activeTab, setActiveTab] = React.useState<"residents" | "guests">(
-    "guests",
-  );
+  const [activeTab, setActiveTab] = React.useState<
+    "guest_checkin" | "active_guests" | "residents"
+  >("guest_checkin");
   const [residentQuery, setResidentQuery] = React.useState("");
   const [guestQuery, setGuestQuery] = React.useState("");
   const [processingId, setProcessingId] = React.useState<string | null>(null);
@@ -296,19 +296,31 @@ export function GuardCheckInConsole({
         </div>
       ) : null}
 
-      {/* Two Clear Mode Tabs (Guests first for guard station) */}
-      <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#D1D5DB] bg-white p-1.5 sm:inline-flex">
+      {/* Three Clear Mode Tabs */}
+      <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[#D1D5DB] bg-white p-1.5">
         <button
           type="button"
-          onClick={() => setActiveTab("guests")}
+          onClick={() => setActiveTab("guest_checkin")}
           className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
-            activeTab === "guests"
+            activeTab === "guest_checkin"
               ? "bg-[#15803D] text-white"
-              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+              : "text-[#111827] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <UserPlus className="h-4 w-4" aria-hidden="true" />
+          <span>Check In Guest</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("active_guests")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+            activeTab === "active_guests"
+              ? "bg-[#15803D] text-white"
+              : "text-[#111827] hover:bg-[#F5F8F6]"
           }`}
         >
           <UserCheck className="h-4 w-4" aria-hidden="true" />
-          <span>Guests ({checkedInGuestsCount} Inside)</span>
+          <span>Checked-In Guests ({checkedInGuestsCount})</span>
         </button>
         <button
           type="button"
@@ -316,7 +328,7 @@ export function GuardCheckInConsole({
           className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
             activeTab === "residents"
               ? "bg-[#15803D] text-white"
-              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+              : "text-[#111827] hover:bg-[#F5F8F6]"
           }`}
         >
           <Users className="h-4 w-4" aria-hidden="true" />
@@ -422,11 +434,9 @@ export function GuardCheckInConsole({
         </Card>
       ) : null}
 
-      {/* TAB 2: Guard-Assisted Guests */}
-      {activeTab === "guests" ? (
-        <div className="space-y-6">
-          {/* Register & Check In a New Guest */}
-          <Card>
+      {/* TAB 1: Register & Check In a New Guest */}
+      {activeTab === "guest_checkin" ? (
+        <Card>
             <CardHeader>
               <div className="flex items-center gap-2 text-[#15803D]">
                 <UserPlus className="h-5 w-5" aria-hidden="true" />
@@ -583,8 +593,10 @@ export function GuardCheckInConsole({
               </form>
             </CardContent>
           </Card>
+      ) : null}
 
-          {/* Search Existing Guests for Check-In or Check-Out */}
+      {/* TAB 2: Checked-In & Expected Guests */}
+      {activeTab === "active_guests" ? (
           <Card>
             <CardHeader>
               <CardTitle>Active & Expected Guests</CardTitle>
@@ -687,7 +699,6 @@ export function GuardCheckInConsole({
               )}
             </CardContent>
           </Card>
-        </div>
       ) : null}
     </div>
   );
