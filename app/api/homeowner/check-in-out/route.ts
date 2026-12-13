@@ -36,7 +36,12 @@ export async function POST(request: NextRequest) {
 
   if (!homeownerId) {
     return NextResponse.json(
-      { error: "Access not allowed." },
+      {
+        error:
+          context.profile.role === "homeowner"
+            ? "Your homeowner property profile is not linked yet. Contact the administrator."
+            : "Access not allowed.",
+      },
       { status: 403 },
     );
   }
