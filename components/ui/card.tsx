@@ -5,7 +5,7 @@ function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
       className={cn(
-        "rounded-xl border border-[#D1D5DB]/80 bg-white text-[#111827] shadow-[0_1px_2px_rgba(16,24,40,0.04)]",
+        "rounded-2xl border border-[#CBD5E1]/90 bg-white text-[#111827] shadow-[0_2px_8px_rgba(15,23,42,0.05)]",
         className,
       )}
       {...props}

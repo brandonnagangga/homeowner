@@ -419,8 +419,8 @@ export function AppShell({
           </div>
         ) : null}
 
-        {/* Page Body (extra bottom padding on mobile for bottom nav bar + FAB) */}
-        <main className="flex-1 p-4 pb-28 sm:p-6 lg:pb-8">{children}</main>
+        {/* Page Body (extra bottom padding so Install button never covers table actions) */}
+        <main className="flex-1 p-4 pb-28 sm:p-6 lg:pb-24">{children}</main>
 
         {/* Mobile-First Bottom Navigation Bar (iPhone safe-area + Fitts's Law 48px targets) */}
         <nav
