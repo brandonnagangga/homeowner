@@ -536,7 +536,7 @@ export function LogbookManager({
           <EmptyState
             icon={BookOpen}
             title="No resident logs recorded"
-            description="Resident check-in and check-out records will appear here after scanning."
+            description="Resident check-in and check-out records will appear here."
           />
         ) : (
           <Card>
@@ -547,6 +547,7 @@ export function LogbookManager({
                   <TableHead>Property</TableHead>
                   <TableHead>Check-In</TableHead>
                   <TableHead>Check-Out</TableHead>
+                  <TableHead>Method</TableHead>
                   <TableHead>Duration</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
@@ -554,18 +555,20 @@ export function LogbookManager({
               <TableBody>
                 {filteredResidentLogs.map((l) => (
                   <TableRow key={l.id}>
-                    <TableCell className="font-medium">
+                    <TableCell className="font-semibold">
                       <div>{l.snapshot_resident_name}</div>
-                      <div className="font-mono text-xs text-[#64748B]">
+                      <div className="font-mono text-xs text-[#4B5563]">
                         {l.snapshot_resident_code}
                       </div>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
                     </TableCell>
                     <TableCell className="text-xs">
-                      <div>{new Date(l.check_in_at).toLocaleString()}</div>
-                      <div className="text-[#64748B]">
+                      <div className="font-semibold text-[#111827]">
+                        {new Date(l.check_in_at).toLocaleString()}
+                      </div>
+                      <div className="text-[#4B5563]">
                         {l.snapshot_reference_location ??
                           l.snapshot_check_in_location}{" "}
                         ·{" "}
@@ -577,8 +580,10 @@ export function LogbookManager({
                     <TableCell className="text-xs">
                       {l.check_out_at ? (
                         <>
-                          <div>{new Date(l.check_out_at).toLocaleString()}</div>
-                          <div className="text-[#64748B]">
+                          <div className="font-semibold text-[#111827]">
+                            {new Date(l.check_out_at).toLocaleString()}
+                          </div>
+                          <div className="text-[#4B5563]">
                             {l.check_out_location_availability === "available"
                               ? formatDistanceKm(l.check_out_distance_km)
                               : "Location unavailable"}
@@ -588,12 +593,31 @@ export function LogbookManager({
                         "—"
                       )}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="text-xs">
+                      <Badge
+                        variant={
+                          l.recording_method === "guard_assisted"
+                            ? "info"
+                            : "neutral"
+                        }
+                      >
+                        {l.recording_method === "guard_assisted"
+                          ? "Guard-Assisted"
+                          : "Self-Service"}
+                      </Badge>
+                      {l.recording_method === "guard_assisted" &&
+                      l.recorded_by_name ? (
+                        <div className="mt-1 font-medium text-[#4B5563]">
+                          Guard: {l.recorded_by_name}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
                       {l.duration_minutes !== null
                         ? `${l.duration_minutes} min`
                         : "—"}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <Badge
                         variant={
                           l.entry_status === "checked_in"
@@ -633,17 +657,18 @@ export function LogbookManager({
                   <TableHead>Purpose</TableHead>
                   <TableHead>Check-In</TableHead>
                   <TableHead>Check-Out</TableHead>
+                  <TableHead>Method</TableHead>
                   <TableHead>Status</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {filteredGuestLogs.map((l) => (
                   <TableRow key={l.id}>
-                    <TableCell className="font-medium">
+                    <TableCell className="font-semibold">
                       {l.snapshot_guest_name}
                     </TableCell>
                     <TableCell>{l.snapshot_host_resident_name}</TableCell>
-                    <TableCell>
+                    <TableCell className="whitespace-nowrap">
                       Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
                     </TableCell>
                     <TableCell>{l.snapshot_purpose_of_visit}</TableCell>
@@ -655,7 +680,26 @@ export function LogbookManager({
                         ? new Date(l.check_out_at).toLocaleString()
                         : "—"}
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="text-xs">
+                      <Badge
+                        variant={
+                          l.recording_method === "guard_assisted"
+                            ? "info"
+                            : "neutral"
+                        }
+                      >
+                        {l.recording_method === "guard_assisted"
+                          ? "Guard-Assisted"
+                          : "Self-Service"}
+                      </Badge>
+                      {l.recording_method === "guard_assisted" &&
+                      l.recorded_by_name ? (
+                        <div className="mt-1 font-medium text-[#4B5563]">
+                          Guard: {l.recorded_by_name}
+                        </div>
+                      ) : null}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">
                       <Badge
                         variant={
                           l.entry_status === "checked_in"

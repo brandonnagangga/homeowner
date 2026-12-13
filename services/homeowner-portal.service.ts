@@ -13,7 +13,6 @@ import {
 } from "@/lib/geo";
 import {
   registerGuestVisit,
-  type GuestQrCardData,
   type GuestVisitListItem,
 } from "@/services/guest.service";
 import {
@@ -223,7 +222,6 @@ export async function getHomeownerPortalContext(
     .filter((v) => residentIds.has(v.host_resident_id))
     .map((v) => {
       const g = store.guests.find((guest) => guest.id === v.guest_id);
-      const qr = store.guestQrCodes.find((q) => q.guest_visit_id === v.id);
       return {
         id: v.id,
         visitCode: v.visit_code,
@@ -240,7 +238,6 @@ export async function getHomeownerPortalContext(
         validFrom: v.valid_from,
         validUntil: v.valid_until,
         visitStatus: v.visit_status,
-        qrTokenPreview: qr?.raw_token_preview,
       };
     })
     .sort((a, b) => b.validFrom.localeCompare(a.validFrom));
@@ -374,7 +371,9 @@ export async function processHomeownerSelfCheckInOut(params: {
       snapshot_reference_location: refName,
       duration_minutes: null,
       entry_status: "checked_in",
-      verification_method: "self_service_homeowner",
+      recording_method: "self_service",
+      recorded_by_name: null,
+      verification_method: "self_service",
       location_verification_status:
         geo.availability === "available" ? "verified" : "not_applicable",
       processed_by: actorEmail,
@@ -490,7 +489,7 @@ export async function registerHomeownerGuestVisit(params: {
   homeownerId: string;
   input: RegisterGuestVisitInput;
   actorEmail: string;
-}): Promise<{ visit: GuestVisitListItem; qrCard: GuestQrCardData }> {
+}): Promise<{ visit: GuestVisitListItem }> {
   const { homeownerId, input, actorEmail } = params;
   const store = getPreviewStore();
 

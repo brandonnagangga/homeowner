@@ -2,13 +2,11 @@ import crypto from "node:crypto";
 import { isSetupPreviewAllowed } from "@/lib/auth";
 import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
-import { generateSecureToken } from "@/lib/qr";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   formatPersonFullName,
   ServiceError,
 } from "@/services/property.service";
-import { renderQrDataUrl } from "@/services/resident.service";
 import type { RegisterGuestVisitInput } from "@/validations/guest";
 
 export interface GuestVisitListItem {
@@ -27,21 +25,6 @@ export interface GuestVisitListItem {
   validFrom: string;
   validUntil: string;
   visitStatus: string;
-  qrTokenPreview?: string;
-}
-
-export interface GuestQrCardData {
-  visitId: string;
-  visitCode: string;
-  guestName: string;
-  hostResidentName: string;
-  buildingNo: string;
-  unitNo: string;
-  purposeOfVisit: string;
-  validFrom: string;
-  validUntil: string;
-  rawToken: string;
-  qrDataUrl: string;
 }
 
 function isPreviewModeActive(): boolean {
@@ -68,7 +51,6 @@ export async function listGuestVisits(filters?: {
       .filter((v) => !status || status === "all" || v.visit_status === status)
       .map((v) => {
         const guest = store.guests.find((g) => g.id === v.guest_id);
-        const qr = store.guestQrCodes.find((q) => q.guest_visit_id === v.id);
         return {
           id: v.id,
           visitCode: v.visit_code,
@@ -85,7 +67,6 @@ export async function listGuestVisits(filters?: {
           validFrom: v.valid_from,
           validUntil: v.valid_until,
           visitStatus: v.visit_status,
-          qrTokenPreview: qr?.raw_token_preview,
         };
       })
       .filter((item) => {
@@ -153,14 +134,13 @@ export async function listGuestVisits(filters?: {
 export async function registerGuestVisit(
   input: RegisterGuestVisitInput,
   actorEmail: string,
-): Promise<{ visit: GuestVisitListItem; qrCard: GuestQrCardData }> {
+): Promise<{ visit: GuestVisitListItem }> {
   const validFromDate = new Date();
   const validUntilDate = new Date(
     validFromDate.getTime() + input.validityHours * 60 * 60 * 1000,
   );
   const validFrom = validFromDate.toISOString();
   const validUntil = validUntilDate.toISOString();
-  const { rawToken, tokenHash, tokenPrefix } = generateSecureToken("GST");
 
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
@@ -169,7 +149,7 @@ export async function registerGuestVisit(
     );
     if (!host) {
       throw new ServiceError(
-        "Select an active registered host resident before issuing a guest pass.",
+        "Select an active registered host resident before registering a guest.",
         400,
       );
     }
@@ -227,18 +207,6 @@ export async function registerGuestVisit(
     };
     store.guestVisits.push(visitRow);
 
-    store.guestQrCodes.push({
-      id: crypto.randomUUID(),
-      guest_visit_id: visitRow.id,
-      token_hash: tokenHash,
-      token_prefix: tokenPrefix,
-      raw_token_preview: rawToken,
-      status: "active",
-      valid_from: validFrom,
-      valid_until: validUntil,
-      issued_at: now,
-    });
-
     store.auditLogs.unshift({
       id: crypto.randomUUID(),
       actor_email: actorEmail,
@@ -250,7 +218,6 @@ export async function registerGuestVisit(
     });
 
     const guestName = formatPersonFullName(guest);
-    const qrDataUrl = await renderQrDataUrl(rawToken);
 
     return {
       visit: {
@@ -269,20 +236,6 @@ export async function registerGuestVisit(
         validFrom,
         validUntil,
         visitStatus: visitRow.visit_status,
-        qrTokenPreview: rawToken,
-      },
-      qrCard: {
-        visitId: visitRow.id,
-        visitCode: visitRow.visit_code,
-        guestName,
-        hostResidentName: hostFullName,
-        buildingNo,
-        unitNo,
-        purposeOfVisit: visitRow.purpose_of_visit,
-        validFrom,
-        validUntil,
-        rawToken,
-        qrDataUrl,
       },
     };
   }
@@ -360,15 +313,6 @@ export async function registerGuestVisit(
     throw new ServiceError("Unable to save guest visit.", 500);
   }
 
-  await supabase.from("guest_qr_codes").insert({
-    guest_visit_id: visit.id,
-    token_hash: tokenHash,
-    token_prefix: tokenPrefix,
-    status: "active",
-    valid_from: validFrom,
-    valid_until: validUntil,
-  });
-
   await supabase.from("audit_logs").insert({
     actor_email: actorEmail,
     action: "Guest Registration",
@@ -383,8 +327,6 @@ export async function registerGuestVisit(
     last_name: guest.last_name as string,
     suffix: (guest.suffix as string | null) ?? null,
   });
-
-  const qrDataUrl = await renderQrDataUrl(rawToken);
 
   return {
     visit: {
@@ -403,19 +345,6 @@ export async function registerGuestVisit(
       validFrom,
       validUntil,
       visitStatus: "expected",
-    },
-    qrCard: {
-      visitId: visit.id as string,
-      visitCode,
-      guestName,
-      hostResidentName: hostFullName,
-      buildingNo,
-      unitNo,
-      purposeOfVisit: input.purposeOfVisit,
-      validFrom,
-      validUntil,
-      rawToken,
-      qrDataUrl,
     },
   };
 }

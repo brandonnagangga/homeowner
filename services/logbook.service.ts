@@ -15,7 +15,7 @@ import {
   sanitizeSpreadsheetCell,
   signExportManifest,
   verifyExportManifest,
-} from "@/lib/qr";
+} from "@/lib/export-security";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ServiceError } from "@/services/property.service";
 
@@ -214,6 +214,8 @@ export async function generateWeeklyExcelExport(params: {
       { header: "Check-Out Latitude", key: "outLat", width: 16 },
       { header: "Check-Out Longitude", key: "outLng", width: 16 },
       { header: "Check-Out Accuracy (m)", key: "outAcc", width: 18 },
+      { header: "Recording Method", key: "recordingMethod", width: 18 },
+      { header: "Guard Name", key: "guardName", width: 22 },
     ];
     for (const r of eligibleResidentLogs) {
       resSheet.addRow({
@@ -244,6 +246,11 @@ export async function generateWeeklyExcelExport(params: {
         outLat: r.check_out_latitude ?? "",
         outLng: r.check_out_longitude ?? "",
         outAcc: r.check_out_accuracy_meters ?? "",
+        recordingMethod:
+          r.recording_method === "guard_assisted"
+            ? "Guard-Assisted"
+            : "Self-Service",
+        guardName: sanitizeSpreadsheetCell(r.recorded_by_name ?? ""),
       });
     }
   }
@@ -279,6 +286,8 @@ export async function generateWeeklyExcelExport(params: {
       { header: "Check-Out Latitude", key: "outLat", width: 16 },
       { header: "Check-Out Longitude", key: "outLng", width: 16 },
       { header: "Check-Out Accuracy (m)", key: "outAcc", width: 18 },
+      { header: "Recording Method", key: "recordingMethod", width: 18 },
+      { header: "Guard Name", key: "guardName", width: 22 },
     ];
     for (const g of eligibleGuestLogs) {
       guestSheet.addRow({
@@ -313,6 +322,11 @@ export async function generateWeeklyExcelExport(params: {
         outLat: g.check_out_latitude ?? "",
         outLng: g.check_out_longitude ?? "",
         outAcc: g.check_out_accuracy_meters ?? "",
+        recordingMethod:
+          g.recording_method === "guard_assisted"
+            ? "Guard-Assisted"
+            : "Self-Service",
+        guardName: sanitizeSpreadsheetCell(g.recorded_by_name ?? ""),
       });
     }
   }

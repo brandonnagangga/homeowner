@@ -5,7 +5,7 @@ import { ServiceError } from "@/services/property.service";
 import { createLocationSchema } from "@/validations/location";
 
 export async function GET() {
-  const auth = await requireApiPermission("scanner:operate");
+  const auth = await requireApiPermission("checkin:guard_assist");
   if (!auth.ok) return auth.response;
 
   try {

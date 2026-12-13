@@ -19,7 +19,7 @@ describe("RBAC permissions", () => {
 
   it("restricts staff from admin-only actions", () => {
     expect(hasPermission("staff", "guests:manage")).toBe(true);
-    expect(hasPermission("staff", "scanner:operate")).toBe(true);
+    expect(hasPermission("staff", "checkin:guard_assist")).toBe(true);
     expect(hasPermission("staff", "logbook:read")).toBe(true);
     expect(hasPermission("staff", "logs:delete_exported")).toBe(false);
     expect(hasPermission("staff", "exports:manage")).toBe(false);
@@ -99,9 +99,19 @@ describe("Phase 2 SQL migrations", () => {
       expect(rlsSql).toContain(`alter table public.${table} enable row level security`);
     }
 
-    expect(schemaSql).toContain("uq_resident_qr_codes_one_active");
-    expect(schemaSql).toContain("uq_guest_qr_codes_one_active");
+    const removeQrSql = readFileSync(
+      path.join(
+        process.cwd(),
+        "supabase/migrations/202612130002_remove_qr_and_add_guard_fields.sql",
+      ),
+      "utf8",
+    );
+
     expect(schemaSql).toContain("uq_resident_logs_one_open");
     expect(schemaSql).toContain("uq_guest_logs_one_open");
+    expect(removeQrSql).toContain("drop table if exists public.resident_qr_codes");
+    expect(removeQrSql).toContain("drop table if exists public.guest_qr_codes");
+    expect(removeQrSql).toContain("add column if not exists recording_method");
+    expect(removeQrSql).toContain("add column if not exists recorded_by_name");
   });
 });

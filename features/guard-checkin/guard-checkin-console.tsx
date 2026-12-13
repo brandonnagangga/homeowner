@@ -1,0 +1,692 @@
+"use client";
+
+import * as React from "react";
+import { useRouter } from "next/navigation";
+import {
+  Building2,
+  CheckCircle2,
+  LogIn,
+  LogOut,
+  Search,
+  UserCheck,
+  UserPlus,
+  Users,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { ToastBanner } from "@/components/ui/toast-banner";
+import type {
+  GuardCheckInOutResult,
+  GuardConsoleData,
+} from "@/services/checkin.service";
+
+const VISIT_PURPOSES = [
+  "Family Visit",
+  "Personal Visit",
+  "Delivery",
+  "Service or Maintenance",
+  "Other",
+] as const;
+
+export function GuardCheckInConsole({
+  initialData,
+}: {
+  initialData: GuardConsoleData;
+}) {
+  const router = useRouter();
+  const [data, setData] = React.useState(initialData);
+  const [activeTab, setActiveTab] = React.useState<"residents" | "guests">(
+    "residents",
+  );
+  const [residentQuery, setResidentQuery] = React.useState("");
+  const [guestQuery, setGuestQuery] = React.useState("");
+  const [processingId, setProcessingId] = React.useState<string | null>(null);
+  const [lastResult, setLastResult] =
+    React.useState<GuardCheckInOutResult | null>(null);
+  const [feedback, setFeedback] = React.useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
+
+  // New guest check-in form
+  const [firstName, setFirstName] = React.useState("");
+  const [middleName, setMiddleName] = React.useState("");
+  const [lastName, setLastName] = React.useState("");
+  const [suffix, setSuffix] = React.useState("");
+  const [mobileNumber, setMobileNumber] = React.useState("");
+  const [hostSearch, setHostSearch] = React.useState("");
+  const [hostResidentId, setHostResidentId] = React.useState("");
+  const [purposeOfVisit, setPurposeOfVisit] =
+    React.useState<(typeof VISIT_PURPOSES)[number]>("Personal Visit");
+  const [purposeNotes, setPurposeNotes] = React.useState("");
+  const [submittingGuest, setSubmittingGuest] = React.useState(false);
+
+  const selectedHost = data.residents.find((r) => r.id === hostResidentId);
+
+  const filteredResidents = data.residents.filter((r) => {
+    const q = residentQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      r.fullName.toLowerCase().includes(q) ||
+      r.residentCode.toLowerCase().includes(q) ||
+      r.buildingNo.toLowerCase().includes(q) ||
+      r.unitNo.toLowerCase().includes(q) ||
+      `building ${r.buildingNo} unit ${r.unitNo}`.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredHostOptions = data.residents.filter((r) => {
+    const q = hostSearch.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      r.fullName.toLowerCase().includes(q) ||
+      r.buildingNo.toLowerCase().includes(q) ||
+      r.unitNo.toLowerCase().includes(q)
+    );
+  });
+
+  const filteredGuestVisits = data.guestVisits.filter((v) => {
+    const q = guestQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      v.guestName.toLowerCase().includes(q) ||
+      v.hostResidentName.toLowerCase().includes(q) ||
+      v.buildingNo.toLowerCase().includes(q) ||
+      v.unitNo.toLowerCase().includes(q) ||
+      v.visitCode.toLowerCase().includes(q)
+    );
+  });
+
+  const checkedInResidentsCount = data.residents.filter(
+    (r) => r.entryStatus === "checked_in",
+  ).length;
+  const checkedInGuestsCount = data.guestVisits.filter(
+    (v) => v.entryStatus === "checked_in",
+  ).length;
+
+  async function refresh() {
+    const res = await fetch("/api/check-in-out");
+    if (res.ok) {
+      const json = (await res.json()) as { data: GuardConsoleData };
+      setData(json.data);
+    }
+    router.refresh();
+  }
+
+  async function handleResidentAction(
+    residentId: string,
+    action: "check_in" | "check_out",
+  ) {
+    setProcessingId(residentId);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/check-in-out", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: "resident",
+          action,
+          residentId,
+        }),
+      });
+      const payload = (await res.json()) as {
+        data?: GuardCheckInOutResult;
+        error?: string;
+      };
+      if (!res.ok || !payload.data) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to record resident transaction.",
+        });
+        return;
+      }
+      setLastResult(payload.data);
+      setFeedback({ type: "success", text: payload.data.message });
+      await refresh();
+    } finally {
+      setProcessingId(null);
+    }
+  }
+
+  async function handleGuestVisitAction(
+    guestVisitId: string,
+    action: "check_in" | "check_out",
+  ) {
+    setProcessingId(guestVisitId);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/check-in-out", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: "guest_existing",
+          action,
+          guestVisitId,
+        }),
+      });
+      const payload = (await res.json()) as {
+        data?: GuardCheckInOutResult;
+        error?: string;
+      };
+      if (!res.ok || !payload.data) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to record guest transaction.",
+        });
+        return;
+      }
+      setLastResult(payload.data);
+      setFeedback({ type: "success", text: payload.data.message });
+      await refresh();
+    } finally {
+      setProcessingId(null);
+    }
+  }
+
+  async function handleNewGuestCheckIn(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    if (!hostResidentId) {
+      setFeedback({
+        type: "error",
+        text: "Select the resident that the guest will visit.",
+      });
+      return;
+    }
+
+    setSubmittingGuest(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/check-in-out", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject: "guest_new_checkin",
+          action: "check_in",
+          firstName,
+          middleName,
+          lastName,
+          suffix,
+          mobileNumber,
+          hostResidentId,
+          purposeOfVisit,
+          purposeNotes,
+        }),
+      });
+      const payload = (await res.json()) as {
+        data?: GuardCheckInOutResult;
+        error?: string;
+      };
+      if (!res.ok || !payload.data) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to check in guest.",
+        });
+        return;
+      }
+
+      setFirstName("");
+      setMiddleName("");
+      setLastName("");
+      setSuffix("");
+      setMobileNumber("");
+      setHostResidentId("");
+      setHostSearch("");
+      setPurposeNotes("");
+      setLastResult(payload.data);
+      setFeedback({ type: "success", text: payload.data.message });
+      await refresh();
+    } finally {
+      setSubmittingGuest(false);
+    }
+  }
+
+  return (
+    <div className="space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight text-[#111827]">
+            Guard Check In / Check Out
+          </h2>
+          <p className="mt-1 text-sm font-medium text-[#4B5563]">
+            Record resident and guest entry or exit directly. No QR code is
+            required.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="success">
+            Residents Checked In: {checkedInResidentsCount}
+          </Badge>
+          <Badge variant="info">
+            Guests Checked In: {checkedInGuestsCount}
+          </Badge>
+        </div>
+      </div>
+
+      <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
+
+      {/* Last Recorded Transaction Confirmation */}
+      {lastResult ? (
+        <div className="rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/50 p-4">
+          <div className="flex items-start gap-3">
+            <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-[#15803D]" />
+            <div className="space-y-1 text-sm">
+              <p className="font-bold text-[#111827]">{lastResult.message}</p>
+              <p className="font-medium text-[#374151]">
+                {lastResult.personType}: <strong>{lastResult.personName}</strong>{" "}
+                · Building {lastResult.buildingNo} · Unit {lastResult.unitNo}
+                {lastResult.hostResidentName
+                  ? ` · Host: ${lastResult.hostResidentName}`
+                  : ""}
+              </p>
+              <p className="text-xs font-semibold text-[#4B5563]">
+                Method: Guard-Assisted · Guard: {lastResult.recordedByName} ·{" "}
+                {new Date(lastResult.recordedAt).toLocaleString()}
+              </p>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Two Clear Mode Tabs (Hick's Law & Chunking) */}
+      <div className="grid grid-cols-2 gap-2 rounded-xl border border-[#D1D5DB] bg-white p-1.5 sm:inline-flex">
+        <button
+          type="button"
+          onClick={() => setActiveTab("residents")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+            activeTab === "residents"
+              ? "bg-[#15803D] text-white"
+              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <Users className="h-4 w-4" aria-hidden="true" />
+          <span>Residents ({data.residents.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("guests")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+            activeTab === "guests"
+              ? "bg-[#15803D] text-white"
+              : "text-[#1F2937] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <UserCheck className="h-4 w-4" aria-hidden="true" />
+          <span>Guests ({checkedInGuestsCount} Inside)</span>
+        </button>
+      </div>
+
+      {/* TAB 1: Guard-Assisted Residents */}
+      {activeTab === "residents" ? (
+        <Card>
+          <CardHeader>
+            <CardTitle>Resident Check In / Check Out</CardTitle>
+            <CardDescription>
+              Search by resident name, building number, or unit number to record
+              entry or exit for residents without a phone.
+            </CardDescription>
+            <div className="relative pt-2">
+              <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4B5563]" />
+              <Input
+                value={residentQuery}
+                onChange={(e) => setResidentQuery(e.target.value)}
+                placeholder="Search by name, building number, or unit number..."
+                className="pl-10"
+              />
+            </div>
+          </CardHeader>
+          <CardContent className="p-0">
+            {filteredResidents.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={Users}
+                  title="No matching residents found"
+                  description="Check the name, building number, or unit number, or register the resident first."
+                />
+              </div>
+            ) : (
+              <div className="divide-y divide-[#E5E7EB]">
+                {filteredResidents.map((resident) => {
+                  const isInside = resident.entryStatus === "checked_in";
+                  const isBusy = processingId === resident.id;
+                  return (
+                    <div
+                      key={resident.id}
+                      className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                    >
+                      <div className="min-w-0 space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="text-base font-bold text-[#111827]">
+                            {resident.fullName}
+                          </p>
+                          <Badge variant={isInside ? "success" : "neutral"}>
+                            {isInside ? "Checked In" : "Not Checked In"}
+                          </Badge>
+                        </div>
+                        <p className="text-xs font-semibold text-[#4B5563]">
+                          {resident.residentCode} · Building{" "}
+                          {resident.buildingNo} · Unit {resident.unitNo}
+                        </p>
+                        {isInside && resident.openCheckInAt ? (
+                          <p className="text-xs font-medium text-[#15803D]">
+                            Checked in at{" "}
+                            {new Date(resident.openCheckInAt).toLocaleString()}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      <div className="flex shrink-0 items-center gap-2">
+                        {isInside ? (
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleResidentAction(resident.id, "check_out")
+                            }
+                            className="w-full sm:w-auto"
+                          >
+                            <LogOut className="h-4 w-4" aria-hidden="true" />
+                            <span>
+                              {isBusy ? "Recording..." : "Check Out"}
+                            </span>
+                          </Button>
+                        ) : (
+                          <Button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() =>
+                              handleResidentAction(resident.id, "check_in")
+                            }
+                            className="w-full sm:w-auto"
+                          >
+                            <LogIn className="h-4 w-4" aria-hidden="true" />
+                            <span>{isBusy ? "Recording..." : "Check In"}</span>
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {/* TAB 2: Guard-Assisted Guests */}
+      {activeTab === "guests" ? (
+        <div className="space-y-6">
+          {/* Register & Check In a New Guest */}
+          <Card>
+            <CardHeader>
+              <div className="flex items-center gap-2 text-[#15803D]">
+                <UserPlus className="h-5 w-5" aria-hidden="true" />
+                <CardTitle>Check In a Guest</CardTitle>
+              </div>
+              <CardDescription>
+                Enter the guest information and select the host resident. The
+                building and unit fill in automatically.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form onSubmit={handleNewGuestCheckIn} className="space-y-4">
+                <div className="grid gap-4 sm:grid-cols-4">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="g-first" required>
+                      First Name
+                    </Label>
+                    <Input
+                      id="g-first"
+                      value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="g-middle">Middle Name</Label>
+                    <Input
+                      id="g-middle"
+                      value={middleName}
+                      onChange={(e) => setMiddleName(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="g-last" required>
+                      Last Name
+                    </Label>
+                    <Input
+                      id="g-last"
+                      value={lastName}
+                      onChange={(e) => setLastName(e.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="g-suffix">Suffix</Label>
+                    <Input
+                      id="g-suffix"
+                      placeholder="Jr., Sr."
+                      value={suffix}
+                      onChange={(e) => setSuffix(e.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="g-mobile">Contact Number</Label>
+                    <Input
+                      id="g-mobile"
+                      placeholder="Optional"
+                      value={mobileNumber}
+                      onChange={(e) => setMobileNumber(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="g-purpose" required>
+                      Purpose of Visit
+                    </Label>
+                    <select
+                      id="g-purpose"
+                      value={purposeOfVisit}
+                      onChange={(e) =>
+                        setPurposeOfVisit(
+                          e.target.value as (typeof VISIT_PURPOSES)[number],
+                        )
+                      }
+                      className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm font-medium text-[#111827]"
+                    >
+                      {VISIT_PURPOSES.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* Host Resident Selection + Auto Building & Unit */}
+                <div className="space-y-2 rounded-xl border border-[#D1D5DB] bg-[#F5F8F6] p-4">
+                  <Label htmlFor="g-host-search" required>
+                    Host Resident (Visiting)
+                  </Label>
+                  <Input
+                    id="g-host-search"
+                    value={hostSearch}
+                    onChange={(e) => setHostSearch(e.target.value)}
+                    placeholder="Filter host residents by name, building, or unit..."
+                  />
+                  <select
+                    id="g-host-select"
+                    value={hostResidentId}
+                    onChange={(e) => setHostResidentId(e.target.value)}
+                    required
+                    aria-label="Select host resident"
+                    className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3.5 text-sm font-semibold text-[#111827]"
+                  >
+                    <option value="">Select a registered resident...</option>
+                    {filteredHostOptions.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.fullName} — Building {r.buildingNo} · Unit {r.unitNo}
+                      </option>
+                    ))}
+                  </select>
+
+                  {selectedHost ? (
+                    <div className="flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-3 py-2 text-xs font-bold text-[#15803D]">
+                      <Building2 className="h-4 w-4 shrink-0" />
+                      <span>
+                        Assigned Property: Building {selectedHost.buildingNo} ·
+                        Unit {selectedHost.unitNo}
+                      </span>
+                    </div>
+                  ) : null}
+                </div>
+
+                <div className="space-y-1.5">
+                  <Label htmlFor="g-notes">Notes (Optional)</Label>
+                  <Input
+                    id="g-notes"
+                    placeholder="Optional visit note"
+                    value={purposeNotes}
+                    onChange={(e) => setPurposeNotes(e.target.value)}
+                  />
+                </div>
+
+                <Button
+                  type="submit"
+                  disabled={submittingGuest}
+                  className="w-full sm:w-auto"
+                >
+                  <LogIn className="h-4 w-4" aria-hidden="true" />
+                  <span>
+                    {submittingGuest
+                      ? "Recording Guest Check-In..."
+                      : "Register and Check In Guest"}
+                  </span>
+                </Button>
+              </form>
+            </CardContent>
+          </Card>
+
+          {/* Search Existing Guests for Check-In or Check-Out */}
+          <Card>
+            <CardHeader>
+              <CardTitle>Active & Expected Guests</CardTitle>
+              <CardDescription>
+                Search existing guests by name, host resident, building, or unit
+                to record check-in or check-out.
+              </CardDescription>
+              <div className="relative pt-2">
+                <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[#4B5563]" />
+                <Input
+                  value={guestQuery}
+                  onChange={(e) => setGuestQuery(e.target.value)}
+                  placeholder="Search guest name, host resident, building, or unit..."
+                  className="pl-10"
+                />
+              </div>
+            </CardHeader>
+            <CardContent className="p-0">
+              {filteredGuestVisits.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    icon={UserCheck}
+                    title="No active or expected guests"
+                    description="Guests checked in above or pre-registered by homeowners will appear here."
+                  />
+                </div>
+              ) : (
+                <div className="divide-y divide-[#E5E7EB]">
+                  {filteredGuestVisits.map((visit) => {
+                    const isInside = visit.entryStatus === "checked_in";
+                    const isBusy = processingId === visit.visitId;
+                    return (
+                      <div
+                        key={visit.visitId}
+                        className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="text-base font-bold text-[#111827]">
+                              {visit.guestName}
+                            </p>
+                            <Badge variant={isInside ? "success" : "info"}>
+                              {isInside ? "Checked In" : "Expected"}
+                            </Badge>
+                          </div>
+                          <p className="text-xs font-semibold text-[#4B5563]">
+                            Host: {visit.hostResidentName} · Building{" "}
+                            {visit.buildingNo} · Unit {visit.unitNo}
+                          </p>
+                          <p className="text-xs font-medium text-[#4B5563]">
+                            Purpose: {visit.purposeOfVisit}
+                            {visit.openCheckInAt
+                              ? ` · Checked in ${new Date(visit.openCheckInAt).toLocaleString()}`
+                              : ""}
+                          </p>
+                        </div>
+
+                        <div className="flex shrink-0 items-center gap-2">
+                          {isInside ? (
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleGuestVisitAction(
+                                  visit.visitId,
+                                  "check_out",
+                                )
+                              }
+                              className="w-full sm:w-auto"
+                            >
+                              <LogOut className="h-4 w-4" aria-hidden="true" />
+                              <span>
+                                {isBusy ? "Recording..." : "Check Out"}
+                              </span>
+                            </Button>
+                          ) : (
+                            <Button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() =>
+                                handleGuestVisitAction(
+                                  visit.visitId,
+                                  "check_in",
+                                )
+                              }
+                              className="w-full sm:w-auto"
+                            >
+                              <LogIn className="h-4 w-4" aria-hidden="true" />
+                              <span>
+                                {isBusy ? "Recording..." : "Check In"}
+                              </span>
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </CardContent>
+          </Card>
+        </div>
+      ) : null}
+    </div>
+  );
+}

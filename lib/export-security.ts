@@ -1,33 +1,10 @@
 import crypto from "node:crypto";
 
-function getQrSecret(): string {
-  return process.env.QR_HMAC_SECRET || "local-development-qr-hmac-secret";
-}
-
 function getExportSecret(): string {
   return (
     process.env.EXPORT_SIGNING_SECRET ||
     "local-development-export-signing-secret"
   );
-}
-
-export function generateSecureToken(prefix: "RES" | "GST" | "LOC"): {
-  rawToken: string;
-  tokenHash: string;
-  tokenPrefix: string;
-} {
-  const randomPart = crypto.randomBytes(24).toString("base64url");
-  const rawToken = `${prefix}_${randomPart}`;
-  const tokenHash = hashToken(rawToken);
-  const tokenPrefix = rawToken.slice(0, 12);
-  return { rawToken, tokenHash, tokenPrefix };
-}
-
-export function hashToken(rawToken: string): string {
-  return crypto
-    .createHmac("sha256", getQrSecret())
-    .update(rawToken.trim())
-    .digest("hex");
 }
 
 export function signExportManifest(payload: string): string {

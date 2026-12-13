@@ -4,7 +4,6 @@ import { ServiceError } from "@/services/property.service";
 import {
   createResident,
   listResidents,
-  renderQrDataUrl,
 } from "@/services/resident.service";
 import { createResidentSchema } from "@/validations/resident";
 
@@ -75,15 +74,8 @@ export async function POST(request: NextRequest) {
       parsed.data,
       auth.context.profile.email,
     );
-    const qrDataUrl = await renderQrDataUrl(result.qrToken);
     return NextResponse.json(
-      {
-        data: result.resident,
-        qrPass: {
-          rawToken: result.qrToken,
-          qrDataUrl,
-        },
-      },
+      { data: result.resident },
       { status: 201 },
     );
   } catch (error) {

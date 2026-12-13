@@ -403,8 +403,8 @@ export function SettingsManager({ data }: { data: SettingsPageData }) {
           <CardHeader>
             <CardTitle>Audit Logs</CardTitle>
             <CardDescription>
-              Recorded administrative actions, QR replacements, manual entries,
-              exports, deletions, and historical imports.
+              Recorded administrative actions, guard-assisted entries, manual
+              corrections, exports, deletions, and historical imports.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">

@@ -8,7 +8,7 @@ import {
   LogIn,
   LogOut,
   MapPin,
-  QrCode,
+  UserCheck,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -260,12 +260,12 @@ export function HomeownerDashboardClient({
             <Link href="/homeowner/guests" className="group block">
               <Card className="transition-colors group-hover:border-[#15803D]/50">
                 <CardContent className="p-5">
-                  <QrCode className="h-5 w-5 text-[#15803D]" />
-                  <p className="mt-3 font-semibold text-[#1F2937]">
+                  <UserCheck className="h-5 w-5 text-[#15803D]" />
+                  <p className="mt-3 font-bold text-[#111827]">
                     My Guests ({context.guestVisits.length})
                   </p>
-                  <p className="text-xs text-[#64748B]">
-                    Manage guest QR passes
+                  <p className="text-xs font-medium text-[#4B5563]">
+                    Pre-register and view guests
                   </p>
                 </CardContent>
               </Card>

@@ -5,24 +5,14 @@ import {
   type PreviewLocationRow,
 } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
-import { generateSecureToken } from "@/lib/qr";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ServiceError } from "@/services/property.service";
-import { renderQrDataUrl } from "@/services/resident.service";
 import type {
   CreateLocationInput,
   UpdateLocationInput,
 } from "@/validations/location";
 
 export type LocationRecord = PreviewLocationRow;
-
-export interface LocationChallengeView {
-  locationId: string;
-  locationName: string;
-  challengeToken: string;
-  expiresAt: string;
-  qrDataUrl: string;
-}
 
 function isPreviewModeActive(): boolean {
   return !isSupabaseConfigured() && isSetupPreviewAllowed();
@@ -170,63 +160,4 @@ export async function updateLocation(
   if (error) throw new ServiceError("Unable to update location.", 500);
   if (!data) throw new ServiceError("Location not found.", 404);
   return data;
-}
-
-export async function generateLocationChallenge(
-  locationId: string,
-): Promise<LocationChallengeView> {
-  const { rawToken, tokenHash } = generateSecureToken("LOC");
-  const nowMs = Date.now();
-  const expiresAt = new Date(nowMs + 120 * 1000).toISOString();
-
-  if (isPreviewModeActive()) {
-    const store = getPreviewStore();
-    const loc = store.locations.find(
-      (l) => l.id === locationId && l.status === "active",
-    );
-    if (!loc) {
-      throw new ServiceError("Authorized location is not active.", 404);
-    }
-
-    store.locationChallenges.push({
-      id: crypto.randomUUID(),
-      location_id: loc.id,
-      challenge_hash: tokenHash,
-      raw_challenge_preview: rawToken,
-      expires_at: expiresAt,
-      created_at: new Date(nowMs).toISOString(),
-    });
-
-    return {
-      locationId: loc.id,
-      locationName: loc.name,
-      challengeToken: rawToken,
-      expiresAt,
-      qrDataUrl: await renderQrDataUrl(rawToken),
-    };
-  }
-
-  const supabase = await createServerSupabaseClient();
-  const { data: loc } = await supabase
-    .from("locations")
-    .select("id, name, status")
-    .eq("id", locationId)
-    .eq("status", "active")
-    .maybeSingle();
-
-  if (!loc) throw new ServiceError("Authorized location is not active.", 404);
-
-  await supabase.from("location_qr_challenges").insert({
-    location_id: loc.id,
-    challenge_hash: tokenHash,
-    expires_at: expiresAt,
-  });
-
-  return {
-    locationId: loc.id as string,
-    locationName: loc.name as string,
-    challengeToken: rawToken,
-    expiresAt,
-    qrDataUrl: await renderQrDataUrl(rawToken),
-  };
 }

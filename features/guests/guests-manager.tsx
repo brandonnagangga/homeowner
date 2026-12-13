@@ -3,9 +3,7 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
-  Download,
   Plus,
-  Printer,
   Search,
   UserCheck,
   X,
@@ -25,10 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToastBanner } from "@/components/ui/toast-banner";
-import type {
-  GuestQrCardData,
-  GuestVisitListItem,
-} from "@/services/guest.service";
+import type { GuestVisitListItem } from "@/services/guest.service";
 import type { ResidentListItem } from "@/services/resident.service";
 
 export interface GuestsManagerProps {
@@ -46,8 +41,6 @@ export function GuestsManager({
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [showForm, setShowForm] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [issuedQrCard, setIssuedQrCard] =
-    React.useState<GuestQrCardData | null>(null);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -104,7 +97,6 @@ export function GuestsManager({
         }),
       });
       const payload = (await response.json()) as {
-        qrCard?: GuestQrCardData;
         error?: string;
       };
 
@@ -116,7 +108,6 @@ export function GuestsManager({
         return;
       }
 
-      setIssuedQrCard(payload.qrCard ?? null);
       setShowForm(false);
       setFirstName("");
       setMiddleName("");
@@ -126,7 +117,7 @@ export function GuestsManager({
       setHostResidentId("");
       setFeedback({
         type: "success",
-        text: "Guest registered and temporary QR pass generated.",
+        text: "Guest visit registered successfully.",
       });
       await refreshVisits();
     } catch {
@@ -154,9 +145,8 @@ export function GuestsManager({
           <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
             Guests
           </h2>
-          <p className="text-sm text-[#64748B]">
-            Register guests, select their visiting resident, and issue temporary
-            visit QR passes.
+          <p className="text-sm font-medium text-[#4B5563]">
+            Register guests and associate each visit with a host resident.
           </p>
         </div>
 
@@ -173,79 +163,6 @@ export function GuestsManager({
       </div>
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
-
-      {/* Newly Issued Temporary Guest QR Pass Card */}
-      {issuedQrCard ? (
-        <Card className="border-2 border-[#15803D]/30">
-          <CardHeader className="flex flex-row items-center justify-between border-b border-[#E5E7EB] bg-[#F5F8F6]">
-            <div>
-              <CardTitle>Temporary Guest QR Pass</CardTitle>
-              <p className="text-xs text-[#64748B]">
-                Visit ID: {issuedQrCard.visitCode}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setIssuedQrCard(null)}
-              aria-label="Close QR pass"
-              className="rounded-lg p-1 text-[#64748B] hover:bg-white"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent className="flex flex-col items-center gap-4 p-6 text-center sm:flex-row sm:text-left">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={issuedQrCard.qrDataUrl}
-              alt={`Guest QR pass for ${issuedQrCard.guestName}`}
-              className="h-48 w-48 rounded-lg border border-[#E5E7EB] bg-white p-2"
-            />
-            <div className="space-y-1.5 text-sm">
-              <p className="text-lg font-semibold text-[#1F2937]">
-                {issuedQrCard.guestName}
-              </p>
-              <p>
-                <span className="text-[#64748B]">Visiting Resident:</span>{" "}
-                <span className="font-medium">
-                  {issuedQrCard.hostResidentName}
-                </span>
-              </p>
-              <p className="font-medium text-[#15803D]">
-                Building {issuedQrCard.buildingNo} · Unit {issuedQrCard.unitNo}
-              </p>
-              <p className="text-xs text-[#64748B]">
-                Purpose: {issuedQrCard.purposeOfVisit}
-              </p>
-              <p className="text-xs text-[#64748B]">
-                Valid Until: {new Date(issuedQrCard.validUntil).toLocaleString()}
-              </p>
-              <p className="font-mono text-xs text-[#64748B]">
-                Pass Token: {issuedQrCard.rawToken}
-              </p>
-              <div className="flex flex-wrap gap-2 pt-2">
-                <Button asChild size="sm">
-                  <a
-                    href={issuedQrCard.qrDataUrl}
-                    download={`${issuedQrCard.visitCode}-guest-qr.png`}
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>Download QR</span>
-                  </a>
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => window.print()}
-                >
-                  <Printer className="h-4 w-4" />
-                  <span>Print Pass</span>
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {/* Register Guest Form */}
       {showForm ? (
@@ -482,11 +399,11 @@ export function GuestsManager({
                   <TableCell className="font-mono text-xs text-[#64748B]">
                     {v.visitCode}
                   </TableCell>
-                  <TableCell className="font-medium">
+                  <TableCell className="font-semibold">
                     <div>{v.guestName}</div>
-                    {v.qrTokenPreview ? (
-                      <div className="font-mono text-[11px] text-[#64748B]">
-                        Token: {v.qrTokenPreview}
+                    {v.guestMobile ? (
+                      <div className="text-xs font-normal text-[#4B5563]">
+                        {v.guestMobile}
                       </div>
                     ) : null}
                   </TableCell>

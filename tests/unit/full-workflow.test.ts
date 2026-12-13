@@ -6,7 +6,10 @@ import {
   evaluateReferenceDistance,
   formatDistanceKm,
 } from "@/lib/geo";
-import { processCheckInOrOut } from "@/services/checkin.service";
+import {
+  getGuardConsoleData,
+  processGuardCheckInOrOut,
+} from "@/services/checkin.service";
 import { registerGuestVisit } from "@/services/guest.service";
 import {
   createHomeownerHouseholdResident,
@@ -36,10 +39,7 @@ import {
   registerHomeownerAccount,
   reviewHomeownerRegistration,
 } from "@/services/registration.service";
-import {
-  createResident,
-  replaceResidentQrPass,
-} from "@/services/resident.service";
+import { createResident } from "@/services/resident.service";
 
 beforeEach(() => {
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -271,13 +271,13 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
     ).toBe("unavailable");
   });
 
-  it("supports admin QR replacement, revocation, and guest QR check-in/out", async () => {
+  it("supports guard-assisted resident and guest check-in/out without QR codes or guard GPS", async () => {
     const b1 = await createBuilding({ buildingNo: "2" });
     const u1 = await createUnit({ buildingId: b1.id, unitNo: "101" });
     const owner = await createHomeowner({ firstName: "Ana", lastName: "Cruz" });
     await assignUnitOwner({ unitId: u1.id, homeownerId: owner.id });
 
-    const { resident, qrToken: oldQr } = await createResident(
+    const { resident } = await createResident(
       {
         relationshipToOwner: "Owner",
         firstName: "Ana",
@@ -292,62 +292,113 @@ describe("Homeowner self-service check-in/out, ownership isolation, and distance
       "admin@local.test",
     );
 
-    const loc = await createLocation(
+    const guard = {
+      id: "00000000-0000-0000-0000-000000000001",
+      email: "guard@local.test",
+      fullName: "Guard Mario",
+    };
+
+    // Guard checks in a resident without a phone
+    const resIn = await processGuardCheckInOrOut(
       {
-        name: "North Gate",
-        latitude: 14.5995,
-        longitude: 120.9842,
-        allowedRadiusMeters: 50,
-        allowedTransactionType: "both",
+        subject: "resident",
+        action: "check_in",
+        residentId: resident.id,
       },
-      "admin@local.test",
+      guard,
     );
+    expect(resIn.recordingMethod).toBe("guard_assisted");
+    expect(resIn.recordedByName).toBe("Guard Mario");
+    expect(resIn.buildingNo).toBe("2");
+    expect(resIn.unitNo).toBe("101");
 
-    await replaceResidentQrPass(resident.id, "Lost card", "admin@local.test");
+    // Duplicate resident check-in is blocked
     await expect(
-      processCheckInOrOut(
+      processGuardCheckInOrOut(
         {
+          subject: "resident",
           action: "check_in",
-          locationId: loc.id,
-          mode: "staff_scanner_qr",
-          qrToken: oldQr,
+          residentId: resident.id,
         },
-        "staff@local.test",
+        guard,
       ),
-    ).rejects.toThrow("This QR pass is invalid.");
+    ).rejects.toThrow("This resident is already checked in.");
 
-    const { qrCard: guestQr } = await registerGuestVisit(
+    // Guard checks out the resident
+    const resOut = await processGuardCheckInOrOut(
       {
+        subject: "resident",
+        action: "check_out",
+        residentId: resident.id,
+      },
+      guard,
+    );
+    expect(resOut.action).toBe("check_out");
+
+    // Guard registers & checks in a guest directly (auto-retrieves building & unit)
+    const gIn = await processGuardCheckInOrOut(
+      {
+        subject: "guest_new_checkin",
+        action: "check_in",
         firstName: "Carlo",
         lastName: "Reyes",
         hostResidentId: resident.id,
         purposeOfVisit: "Delivery",
+      },
+      guard,
+    );
+    expect(gIn.personType).toBe("Guest");
+    expect(gIn.buildingNo).toBe("2");
+    expect(gIn.unitNo).toBe("101");
+    expect(gIn.hostResidentName).toBe("Ana Cruz");
+
+    // Guard searches active guest and checks them out
+    const consoleData = await getGuardConsoleData();
+    const activeVisit = consoleData.guestVisits.find(
+      (v) => v.guestName === "Carlo Reyes" && v.entryStatus === "checked_in",
+    );
+    expect(activeVisit).toBeDefined();
+
+    const gOut = await processGuardCheckInOrOut(
+      {
+        subject: "guest_existing",
+        action: "check_out",
+        guestVisitId: activeVisit!.visitId,
+      },
+      guard,
+    );
+    expect(gOut.action).toBe("check_out");
+
+    // Pre-registered guest visit can also be checked in by guard
+    const { visit: preReg } = await registerGuestVisit(
+      {
+        firstName: "Elena",
+        lastName: "Gomez",
+        hostResidentId: resident.id,
+        purposeOfVisit: "Family Visit",
         expectedVisitDate: new Date().toISOString().slice(0, 10),
         validityHours: 8,
       },
       "staff@local.test",
     );
-
-    const gIn = await processCheckInOrOut(
+    const preIn = await processGuardCheckInOrOut(
       {
+        subject: "guest_existing",
         action: "check_in",
-        locationId: loc.id,
-        mode: "staff_scanner_qr",
-        qrToken: guestQr.rawToken,
+        guestVisitId: preReg.id,
       },
-      "staff@local.test",
+      guard,
     );
-    expect(gIn.message).toBe("Check-in successful.");
+    expect(preIn.personName).toBe("Elena Gomez");
 
-    const gOut = await processCheckInOrOut(
-      {
-        action: "check_out",
-        locationId: loc.id,
-        mode: "staff_scanner_qr",
-        qrToken: guestQr.rawToken,
-      },
-      "staff@local.test",
+    // Verify logbook recorded Guard-Assisted method, guard name, and NO guard GPS coordinates
+    const overview = await getLogbookOverview();
+    const resLog = overview.residentLogs.find(
+      (l) => l.resident_id === resident.id,
     );
-    expect(gOut.message).toBe("Check-out successful.");
+    expect(resLog?.recording_method).toBe("guard_assisted");
+    expect(resLog?.recorded_by_name).toBe("Guard Mario");
+    expect(resLog?.check_in_latitude).toBeNull();
+    expect(resLog?.check_in_distance_km).toBeNull();
   });
 });

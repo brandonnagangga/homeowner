@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "Resident Portal — Check-In & Check-Out Monitoring",
     short_name: "Resident Portal",
     description:
-      "Mobile-first resident and guest check-in and check-out monitoring system with QR passes and distance monitoring.",
+      "Mobile-first resident and guest check-in and check-out monitoring system with self-service distance monitoring and guard-assisted entry.",
     start_url: "/",
     scope: "/",
     display: "standalone",

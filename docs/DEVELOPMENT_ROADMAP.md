@@ -10,14 +10,13 @@
 ## Record Management
 
 - Phase 5: Property and Homeowner Management
-- Phase 6: Resident Information
-- Phase 7: Resident QR Pass
-- Phase 8: Guest Management
+- Phase 6: Resident Information and Invitation-Based Registration
+- Phase 7: Guest Management (Host Resident Association)
 
 ## Core Monitoring System
 
-- Phase 9: Location Verification
-- Phase 10: Check-In and Check-Out
+- Phase 9: Non-Restrictive Distance Monitoring (Kilometers)
+- Phase 10: Self-Service and Guard-Assisted Check-In and Check-Out
 - Phase 11: Digital Logbook
 - Phase 12: Dashboard and Reports
 

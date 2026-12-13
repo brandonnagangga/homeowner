@@ -20,7 +20,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "Resident Portal — Check-In and Check-Out Monitoring System",
   description:
-    "Mobile-first QR code resident and guest check-in and check-out monitoring system with distance monitoring.",
+    "Mobile-first resident and guest check-in and check-out monitoring system with self-service location tracking and guard-assisted entry.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,

@@ -19,7 +19,7 @@ Install the following software before you start:
 4. Set `NEXT_PUBLIC_SUPABASE_URL` to your Supabase project URL.
 5. Set `NEXT_PUBLIC_SUPABASE_ANON_KEY` to your Supabase anon key.
 6. Set `SUPABASE_SERVICE_ROLE_KEY` to your Supabase service role key.
-7. Set `QR_HMAC_SECRET` and `EXPORT_SIGNING_SECRET` to random secret strings.
+7. Set `EXPORT_SIGNING_SECRET` to a random secret string (32+ characters).
 8. Verify the setup:
    ```bash
    npm run typecheck
@@ -34,4 +34,4 @@ Install the following software before you start:
 
 ## Security Notice
 
-Keep `SUPABASE_SERVICE_ROLE_KEY`, `QR_HMAC_SECRET`, and `EXPORT_SIGNING_SECRET` on the server only. Never commit `.env.local` to version control.
+Keep `SUPABASE_SERVICE_ROLE_KEY` and `EXPORT_SIGNING_SECRET` on the server only. Never commit `.env.local` to version control.

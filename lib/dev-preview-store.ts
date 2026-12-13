@@ -33,18 +33,7 @@ export interface PreviewEmergencyContactRow {
   updated_at: string;
 }
 
-export interface PreviewResidentQrRow {
-  id: string;
-  resident_id: string;
-  token_hash: string;
-  token_prefix: string;
-  raw_token_preview: string;
-  status: "active" | "revoked";
-  issued_by: string | null;
-  issued_at: string;
-  revoked_at: string | null;
-  revocation_reason: string | null;
-}
+export type RecordingMethod = "self_service" | "guard_assisted";
 
 export interface PreviewGuestRow {
   id: string;
@@ -77,18 +66,6 @@ export interface PreviewGuestVisitRow {
   updated_at: string;
 }
 
-export interface PreviewGuestQrRow {
-  id: string;
-  guest_visit_id: string;
-  token_hash: string;
-  token_prefix: string;
-  raw_token_preview: string;
-  status: "active" | "used" | "revoked" | "expired";
-  valid_from: string;
-  valid_until: string;
-  issued_at: string;
-}
-
 export interface PreviewLocationRow {
   id: string;
   location_code: string;
@@ -101,15 +78,6 @@ export interface PreviewLocationRow {
   status: "active" | "inactive";
   created_at: string;
   updated_at: string;
-}
-
-export interface PreviewLocationChallengeRow {
-  id: string;
-  location_id: string;
-  challenge_hash: string;
-  raw_challenge_preview: string;
-  expires_at: string;
-  created_at: string;
 }
 
 export interface PreviewCorrectionItem {
@@ -149,11 +117,9 @@ export interface PreviewResidentLogRow {
   snapshot_reference_location: string | null;
   duration_minutes: number | null;
   entry_status: EntryStatus;
-  verification_method:
-    | "self_service_homeowner"
-    | "self_service_qr_gps"
-    | "staff_scanner_qr"
-    | "staff_manual";
+  recording_method: RecordingMethod;
+  recorded_by_name: string | null;
+  verification_method: "self_service" | "guard_assisted" | "staff_manual";
   location_verification_status: "verified" | "staff_override" | "not_applicable";
   processed_by: string | null;
   manual_reason: string | null;
@@ -195,11 +161,9 @@ export interface PreviewGuestLogRow {
   snapshot_reference_location: string | null;
   duration_minutes: number | null;
   entry_status: EntryStatus;
-  verification_method:
-    | "self_service_guest_qr"
-    | "self_service_qr_gps"
-    | "staff_scanner_qr"
-    | "staff_manual";
+  recording_method: RecordingMethod;
+  recorded_by_name: string | null;
+  verification_method: "self_service" | "guard_assisted" | "staff_manual";
   location_verification_status: "verified" | "staff_override" | "not_applicable";
   processed_by: string | null;
   manual_reason: string | null;
@@ -234,6 +198,8 @@ export interface PreviewHistoricalResidentLogRow {
   check_out_location_availability: "available" | "unavailable";
   original_reference_location: string | null;
   duration_minutes: number;
+  recording_method?: RecordingMethod;
+  recorded_by_name?: string | null;
   verification_method: string;
   original_export_code: string;
   import_batch_id: string;
@@ -269,6 +235,8 @@ export interface PreviewHistoricalGuestLogRow {
   check_out_location_availability: "available" | "unavailable";
   original_reference_location: string | null;
   duration_minutes: number;
+  recording_method?: RecordingMethod;
+  recorded_by_name?: string | null;
   verification_method: string;
   original_export_code: string;
   import_batch_id: string;
@@ -383,12 +351,9 @@ interface PreviewStoreState {
   unitOwners: PreviewUnitOwnerRow[];
   residents: ResidentRow[];
   emergencyContacts: PreviewEmergencyContactRow[];
-  residentQrCodes: PreviewResidentQrRow[];
   guests: PreviewGuestRow[];
   guestVisits: PreviewGuestVisitRow[];
-  guestQrCodes: PreviewGuestQrRow[];
   locations: PreviewLocationRow[];
-  locationChallenges: PreviewLocationChallengeRow[];
   residentLogs: PreviewResidentLogRow[];
   guestLogs: PreviewGuestLogRow[];
   historicalResidentLogs: PreviewHistoricalResidentLogRow[];
@@ -418,7 +383,7 @@ const globalForPreview = globalThis as unknown as {
   __residentPortalPreviewStore?: PreviewStoreState;
 };
 
-const PREVIEW_STORE_VERSION = 3;
+const PREVIEW_STORE_VERSION = 4;
 
 export function getPreviewStore(): PreviewStoreState {
   const existing = globalForPreview.__residentPortalPreviewStore;
@@ -431,12 +396,9 @@ export function getPreviewStore(): PreviewStoreState {
       unitOwners: existing?.unitOwners ?? [],
       residents: existing?.residents ?? [],
       emergencyContacts: existing?.emergencyContacts ?? [],
-      residentQrCodes: existing?.residentQrCodes ?? [],
       guests: existing?.guests ?? [],
       guestVisits: existing?.guestVisits ?? [],
-      guestQrCodes: existing?.guestQrCodes ?? [],
       locations: existing?.locations ?? [],
-      locationChallenges: existing?.locationChallenges ?? [],
       residentLogs: existing?.residentLogs ?? [],
       guestLogs: existing?.guestLogs ?? [],
       historicalResidentLogs: existing?.historicalResidentLogs ?? [],

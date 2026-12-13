@@ -1,9 +1,7 @@
 import crypto from "node:crypto";
-import QRCode from "qrcode";
 import { isSetupPreviewAllowed } from "@/lib/auth";
 import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
-import { generateSecureToken } from "@/lib/qr";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   formatPersonFullName,
@@ -20,20 +18,6 @@ export interface ResidentListItem extends ResidentRow {
   buildingNo: string;
   unitNo: string;
   homeownerName: string;
-  qrStatus: "active" | "none";
-}
-
-export interface ResidentQrCardData {
-  associationName: string;
-  residentId: string;
-  residentCode: string;
-  fullName: string;
-  buildingNo: string;
-  unitNo: string;
-  tokenPrefix: string;
-  rawToken: string;
-  qrDataUrl: string;
-  issuedAt: string;
 }
 
 export interface ResidentProfileDetail {
@@ -48,15 +32,6 @@ export interface ResidentProfileDetail {
     contact_number: string;
     relationship: string;
   }>;
-  qrHistory: Array<{
-    id: string;
-    tokenPrefix: string;
-    status: string;
-    issuedAt: string;
-    revokedAt: string | null;
-    revocationReason: string | null;
-  }>;
-  activeQrCard: ResidentQrCardData | null;
   guests: Array<{
     id: string;
     visitCode: string;
@@ -97,17 +72,6 @@ function makeCode(prefix: string, seq?: number): string {
   return `${prefix}-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
 }
 
-export async function renderQrDataUrl(tokenValue: string): Promise<string> {
-  return QRCode.toDataURL(tokenValue, {
-    width: 280,
-    margin: 2,
-    color: {
-      dark: "#1F2937",
-      light: "#FFFFFF",
-    },
-  });
-}
-
 export async function listResidents(filters?: {
   search?: string;
   status?: string;
@@ -134,9 +98,6 @@ export async function listResidents(filters?: {
           ? store.buildings.find((b) => b.id === unit.building_id)
           : undefined;
         const homeowner = store.homeowners.find((h) => h.id === r.homeowner_id);
-        const hasActiveQr = store.residentQrCodes.some(
-          (q) => q.resident_id === r.id && q.status === "active",
-        );
 
         return {
           ...r,
@@ -144,7 +105,6 @@ export async function listResidents(filters?: {
           buildingNo: building?.building_no ?? "—",
           unitNo: unit?.unit_no ?? "—",
           homeownerName: homeowner ? formatPersonFullName(homeowner) : "—",
-          qrStatus: hasActiveQr ? ("active" as const) : ("none" as const),
         };
       })
       .filter((item) => {
@@ -163,8 +123,7 @@ export async function listResidents(filters?: {
       `
       *,
       units:unit_id (unit_no, building_id, buildings:building_id (building_no)),
-      homeowners:homeowner_id (first_name, middle_name, last_name, suffix),
-      resident_qr_codes (id, status)
+      homeowners:homeowner_id (first_name, middle_name, last_name, suffix)
     `,
     )
     .order("last_name");
@@ -190,7 +149,6 @@ export async function listResidents(filters?: {
       last_name: string;
       suffix: string | null;
     } | null;
-    resident_qr_codes: Array<{ id: string; status: string }>;
   };
 
   return ((data ?? []) as unknown as RawResident[])
@@ -206,9 +164,6 @@ export async function listResidents(filters?: {
       buildingNo: r.units?.buildings?.building_no ?? "—",
       unitNo: r.units?.unit_no ?? "—",
       homeownerName: r.homeowners ? formatPersonFullName(r.homeowners) : "—",
-      qrStatus: r.resident_qr_codes?.some((q) => q.status === "active")
-        ? ("active" as const)
-        : ("none" as const),
     }))
     .filter((item) => {
       if (!search) return true;
@@ -221,9 +176,7 @@ export async function listResidents(filters?: {
 export async function createResident(
   input: CreateResidentInput,
   actorEmail: string,
-): Promise<{ resident: ResidentRow; qrToken: string }> {
-  const { rawToken, tokenHash, tokenPrefix } = generateSecureToken("RES");
-
+): Promise<{ resident: ResidentRow }> {
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
     const unit = store.units.find((u) => u.id === input.unitId);
@@ -274,29 +227,17 @@ export async function createResident(
       created_at: now,
       updated_at: now,
     });
-    store.residentQrCodes.push({
-      id: crypto.randomUUID(),
-      resident_id: resident.id,
-      token_hash: tokenHash,
-      token_prefix: tokenPrefix,
-      raw_token_preview: rawToken,
-      status: "active",
-      issued_by: null,
-      issued_at: now,
-      revoked_at: null,
-      revocation_reason: null,
-    });
     store.auditLogs.unshift({
       id: crypto.randomUUID(),
       actor_email: actorEmail,
       action: "Resident Registration",
       entity_type: "resident",
       entity_id: resident.resident_code,
-      reason: "Initial registration and QR pass generation",
+      reason: "Initial resident registration",
       created_at: now,
     });
 
-    return { resident, qrToken: rawToken };
+    return { resident };
   }
 
   const supabase = await createServerSupabaseClient();
@@ -340,22 +281,15 @@ export async function createResident(
     is_primary: true,
   });
 
-  await supabase.from("resident_qr_codes").insert({
-    resident_id: resident.id,
-    token_hash: tokenHash,
-    token_prefix: tokenPrefix,
-    status: "active",
-  });
-
   await supabase.from("audit_logs").insert({
     actor_email: actorEmail,
     action: "Resident Registration",
     entity_type: "resident",
     entity_id: resident.resident_code,
-    reason: "Initial registration and QR pass generation",
+    reason: "Initial resident registration",
   });
 
-  return { resident, qrToken: rawToken };
+  return { resident };
 }
 
 export async function updateResident(
@@ -461,124 +395,6 @@ export async function updateResident(
   return data;
 }
 
-export async function replaceResidentQrPass(
-  residentId: string,
-  reason: string,
-  actorEmail: string,
-): Promise<ResidentQrCardData> {
-  const { rawToken, tokenHash, tokenPrefix } = generateSecureToken("RES");
-  const now = new Date().toISOString();
-
-  if (isPreviewModeActive()) {
-    const store = getPreviewStore();
-    const resident = store.residents.find((r) => r.id === residentId);
-    if (!resident) throw new ServiceError("Resident not found.", 404);
-
-    for (const q of store.residentQrCodes) {
-      if (q.resident_id === residentId && q.status === "active") {
-        q.status = "revoked";
-        q.revoked_at = now;
-        q.revocation_reason = reason;
-      }
-    }
-
-    store.residentQrCodes.push({
-      id: crypto.randomUUID(),
-      resident_id: residentId,
-      token_hash: tokenHash,
-      token_prefix: tokenPrefix,
-      raw_token_preview: rawToken,
-      status: "active",
-      issued_by: null,
-      issued_at: now,
-      revoked_at: null,
-      revocation_reason: null,
-    });
-
-    store.auditLogs.unshift({
-      id: crypto.randomUUID(),
-      actor_email: actorEmail,
-      action: "QR Pass Replacement",
-      entity_type: "resident",
-      entity_id: resident.resident_code,
-      reason,
-      created_at: now,
-    });
-
-    const unit = store.units.find((u) => u.id === resident.unit_id);
-    const building = unit
-      ? store.buildings.find((b) => b.id === unit.building_id)
-      : undefined;
-
-    return {
-      associationName: String(store.settings.association_name ?? "Resident Portal"),
-      residentId: resident.id,
-      residentCode: resident.resident_code,
-      fullName: formatPersonFullName(resident),
-      buildingNo: building?.building_no ?? "—",
-      unitNo: unit?.unit_no ?? "—",
-      tokenPrefix,
-      rawToken,
-      qrDataUrl: await renderQrDataUrl(rawToken),
-      issuedAt: now,
-    };
-  }
-
-  const supabase = await createServerSupabaseClient();
-  const { data: resident } = await supabase
-    .from("residents")
-    .select(
-      "*, units:unit_id (unit_no, buildings:building_id (building_no))",
-    )
-    .eq("id", residentId)
-    .maybeSingle();
-
-  if (!resident) throw new ServiceError("Resident not found.", 404);
-
-  await supabase
-    .from("resident_qr_codes")
-    .update({
-      status: "revoked",
-      revoked_at: now,
-      revocation_reason: reason,
-    })
-    .eq("resident_id", residentId)
-    .eq("status", "active");
-
-  await supabase.from("resident_qr_codes").insert({
-    resident_id: residentId,
-    token_hash: tokenHash,
-    token_prefix: tokenPrefix,
-    status: "active",
-  });
-
-  await supabase.from("audit_logs").insert({
-    actor_email: actorEmail,
-    action: "QR Pass Replacement",
-    entity_type: "resident",
-    entity_id: resident.resident_code as string,
-    reason,
-  });
-
-  const unitRel = resident.units as unknown as {
-    unit_no: string;
-    buildings: { building_no: string } | null;
-  } | null;
-
-  return {
-    associationName: "Resident Portal",
-    residentId: resident.id as string,
-    residentCode: resident.resident_code as string,
-    fullName: formatPersonFullName(resident as unknown as ResidentRow),
-    buildingNo: unitRel?.buildings?.building_no ?? "—",
-    unitNo: unitRel?.unit_no ?? "—",
-    tokenPrefix,
-    rawToken,
-    qrDataUrl: await renderQrDataUrl(rawToken),
-    issuedAt: now,
-  };
-}
-
 export async function getResidentProfile(
   residentId: string,
 ): Promise<ResidentProfileDetail | null> {
@@ -600,28 +416,6 @@ export async function getResidentProfile(
         contact_number: c.contact_number,
         relationship: c.relationship,
       }));
-
-    const qrRows = store.residentQrCodes
-      .filter((q) => q.resident_id === residentId)
-      .sort((a, b) => b.issued_at.localeCompare(a.issued_at));
-    const activeQr = qrRows.find((q) => q.status === "active");
-
-    const activeQrCard: ResidentQrCardData | null = activeQr
-      ? {
-          associationName: String(
-            store.settings.association_name ?? "Resident Portal",
-          ),
-          residentId: resident.id,
-          residentCode: resident.resident_code,
-          fullName: resident.fullName,
-          buildingNo: resident.buildingNo,
-          unitNo: resident.unitNo,
-          tokenPrefix: activeQr.token_prefix,
-          rawToken: activeQr.raw_token_preview,
-          qrDataUrl: await renderQrDataUrl(activeQr.raw_token_preview),
-          issuedAt: activeQr.issued_at,
-        }
-      : null;
 
     const guests = store.guestVisits
       .filter((v) => v.host_resident_id === residentId)
@@ -670,15 +464,6 @@ export async function getResidentProfile(
     return {
       resident,
       emergencyContacts: contacts,
-      qrHistory: qrRows.map((q) => ({
-        id: q.id,
-        tokenPrefix: q.token_prefix,
-        status: q.status,
-        issuedAt: q.issued_at,
-        revokedAt: q.revoked_at,
-        revocationReason: q.revocation_reason,
-      })),
-      activeQrCard,
       guests,
       logs,
       historyLogs,
@@ -690,16 +475,11 @@ export async function getResidentProfile(
   if (!resident) return null;
 
   const supabase = await createServerSupabaseClient();
-  const [contactsRes, qrRes, visitsRes, logsRes, histRes] = await Promise.all([
+  const [contactsRes, visitsRes, logsRes, histRes] = await Promise.all([
     supabase
       .from("emergency_contacts")
       .select("*")
       .eq("resident_id", residentId),
-    supabase
-      .from("resident_qr_codes")
-      .select("*")
-      .eq("resident_id", residentId)
-      .order("issued_at", { ascending: false }),
     supabase
       .from("guest_visits")
       .select(
@@ -736,15 +516,6 @@ export async function getResidentProfile(
       contact_number: c.contact_number as string,
       relationship: c.relationship as string,
     })),
-    qrHistory: (qrRes.data ?? []).map((q) => ({
-      id: q.id as string,
-      tokenPrefix: q.token_prefix as string,
-      status: q.status as string,
-      issuedAt: q.issued_at as string,
-      revokedAt: (q.revoked_at as string | null) ?? null,
-      revocationReason: (q.revocation_reason as string | null) ?? null,
-    })),
-    activeQrCard: null,
     guests: (visitsRes.data ?? []).map((v) => {
       const g = (v as unknown as {
         guests: {

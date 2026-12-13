@@ -8,9 +8,6 @@ import {
   MapPin,
   Plus,
   Power,
-  QrCode,
-  RefreshCw,
-  X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -33,10 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToastBanner } from "@/components/ui/toast-banner";
-import type {
-  LocationChallengeView,
-  LocationRecord,
-} from "@/services/location.service";
+import type { LocationRecord } from "@/services/location.service";
 
 const LeafletMapPicker = dynamic(
   () =>
@@ -67,8 +61,6 @@ export function LocationsManager({
   const [allowedTransactionType, setAllowedTransactionType] =
     React.useState<"check_in" | "check_out" | "both">("both");
   const [saving, setSaving] = React.useState(false);
-  const [challenge, setChallenge] =
-    React.useState<LocationChallengeView | null>(null);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -168,25 +160,6 @@ export function LocationsManager({
     }
   }
 
-  async function handleGenerateChallenge(loc: LocationRecord) {
-    setFeedback(null);
-    const res = await fetch(`/api/locations/${loc.id}/challenge`, {
-      method: "POST",
-    });
-    const payload = (await res.json()) as {
-      data?: LocationChallengeView;
-      error?: string;
-    };
-    if (!res.ok || !payload.data) {
-      setFeedback({
-        type: "error",
-        text: payload.error ?? "Unable to generate location QR code.",
-      });
-      return;
-    }
-    setChallenge(payload.data);
-  }
-
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -210,58 +183,6 @@ export function LocationsManager({
       </div>
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
-
-      {/* Location QR Challenge Display */}
-      {challenge ? (
-        <Card className="border-2 border-[#15803D]/30">
-          <CardHeader className="flex flex-row items-center justify-between bg-[#F5F8F6]">
-            <div>
-              <CardTitle>
-                Location QR Code — {challenge.locationName}
-              </CardTitle>
-              <CardDescription>
-                Expires at {new Date(challenge.expiresAt).toLocaleTimeString()}.
-                Refresh when expired.
-              </CardDescription>
-            </div>
-            <div className="flex items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="secondary"
-                onClick={() => {
-                  const loc = locations.find(
-                    (l) => l.id === challenge.locationId,
-                  );
-                  if (loc) handleGenerateChallenge(loc);
-                }}
-              >
-                <RefreshCw className="h-4 w-4" />
-                <span>Refresh Challenge</span>
-              </Button>
-              <button
-                type="button"
-                onClick={() => setChallenge(null)}
-                aria-label="Close location QR"
-                className="rounded p-1 text-[#64748B] hover:bg-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-          </CardHeader>
-          <CardContent className="flex flex-col items-center gap-3 p-6 text-center">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={challenge.qrDataUrl}
-              alt={`Location QR challenge for ${challenge.locationName}`}
-              className="h-52 w-52 rounded-lg border border-[#E5E7EB] p-2"
-            />
-            <p className="font-mono text-xs text-[#64748B]">
-              Challenge: {challenge.challengeToken}
-            </p>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {/* Add Location Form with Interactive OpenStreetMap */}
       {showForm ? (
@@ -459,16 +380,6 @@ export function LocationsManager({
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="inline-flex flex-wrap justify-end gap-1.5">
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="secondary"
-                        disabled={loc.status !== "active"}
-                        onClick={() => handleGenerateChallenge(loc)}
-                      >
-                        <QrCode className="h-3.5 w-3.5" />
-                        <span>Location QR</span>
-                      </Button>
                       <Button
                         type="button"
                         size="sm"

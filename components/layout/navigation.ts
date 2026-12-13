@@ -7,7 +7,6 @@ export type NavIconKey =
   | "residents"
   | "registrations"
   | "guests"
-  | "scanner"
   | "logbook"
   | "locations"
   | "reports"
@@ -35,13 +34,13 @@ export const SIDEBAR_NAV_ITEMS: NavItem[] = [
     mobilePrimary: true,
   },
   {
-    label: "QR Scanner",
-    mobileLabel: "Scan",
-    href: "/scanner",
-    icon: "scanner",
+    label: "Check In / Out",
+    mobileLabel: "Check In",
+    href: "/check-in",
+    icon: "checkin",
     group: "Overview",
     mobilePrimary: true,
-    requiredPermission: "scanner:operate",
+    requiredPermission: "checkin:guard_assist",
   },
   {
     label: "Properties",

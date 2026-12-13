@@ -1,37 +1,43 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { NextResponse } from "next/server";
 import { requireApiPermission } from "@/lib/api-auth";
-import { processCheckInOrOut } from "@/services/checkin.service";
+import {
+  getGuardConsoleData,
+  processGuardCheckInOrOut,
+} from "@/services/checkin.service";
 import { ServiceError } from "@/services/property.service";
-import { checkInOutSchema } from "@/validations/location";
+import { guardCheckInOutSchema } from "@/validations/location";
 
-export async function POST(request: NextRequest) {
-  const auth = await requireApiPermission("scanner:operate");
+export async function GET() {
+  const auth = await requireApiPermission("checkin:guard_assist");
   if (!auth.ok) return auth.response;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return NextResponse.json(
-      { error: "Enter valid check-in or check-out details." },
-      { status: 400 },
-    );
-  }
+  const data = await getGuardConsoleData();
+  return NextResponse.json({ data });
+}
 
-  const parsed = checkInOutSchema.safeParse(body);
-  if (!parsed.success) {
-    return NextResponse.json(
-      { error: parsed.error.issues[0]?.message ?? "Invalid transaction data." },
-      { status: 400 },
-    );
-  }
+export async function POST(request: Request) {
+  const auth = await requireApiPermission("checkin:guard_assist");
+  if (!auth.ok) return auth.response;
 
   try {
-    const result = await processCheckInOrOut(
-      parsed.data,
-      auth.context.profile.email,
-    );
-    return NextResponse.json({ data: result });
+    const body = await request.json();
+    const parsed = guardCheckInOutSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        {
+          error:
+            parsed.error.issues[0]?.message ?? "Invalid check-in/out request.",
+        },
+        { status: 400 },
+      );
+    }
+
+    const result = await processGuardCheckInOrOut(parsed.data, {
+      id: auth.context.profile.id,
+      email: auth.context.profile.email,
+      fullName: auth.context.profile.full_name,
+    });
+    return NextResponse.json({ data: result }, { status: 201 });
   } catch (error) {
     if (error instanceof ServiceError) {
       return NextResponse.json(
@@ -40,7 +46,7 @@ export async function POST(request: NextRequest) {
       );
     }
     return NextResponse.json(
-      { error: "Unable to process transaction." },
+      { error: "Unable to process check-in or check-out." },
       { status: 500 },
     );
   }

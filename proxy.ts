@@ -9,7 +9,7 @@ const PROTECTED_PREFIXES = [
   "/residents",
   "/registrations",
   "/guests",
-  "/scanner",
+  "/check-in",
   "/logbook",
   "/locations",
   "/reports",

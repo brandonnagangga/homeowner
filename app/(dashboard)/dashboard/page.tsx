@@ -7,7 +7,7 @@ import {
   Home,
   LogIn,
   LogOut,
-  QrCode,
+  ScanLine,
   UserCheck,
   Users,
 } from "lucide-react";
@@ -80,9 +80,9 @@ export default async function DashboardPage() {
 
         <div className="flex flex-wrap items-center gap-2">
           <Button asChild>
-            <Link href="/scanner">
-              <QrCode className="h-4 w-4" aria-hidden="true" />
-              <span>Open QR Scanner</span>
+            <Link href="/check-in">
+              <ScanLine className="h-4 w-4" aria-hidden="true" />
+              <span>Guard Check In / Out</span>
             </Link>
           </Button>
           <Button asChild variant="secondary">

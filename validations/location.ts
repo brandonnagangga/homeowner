@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { optionalTextSchema, requiredTextSchema, uuidSchema } from "./common";
+import { visitPurposeSchema } from "./guest";
 
 export const transactionTypeSchema = z.enum(["check_in", "check_out", "both"]);
 
@@ -16,24 +17,34 @@ export const updateLocationSchema = createLocationSchema.partial().extend({
   status: z.enum(["active", "inactive"]).optional(),
 });
 
-export const checkInOutSchema = z.object({
-  action: z.enum(["check_in", "check_out"]),
-  locationId: uuidSchema,
-  mode: z.enum(["staff_scanner_qr", "staff_manual", "self_service_qr_gps"]),
-  qrToken: z.string().trim().optional(),
-  manualResidentId: uuidSchema.optional(),
-  manualGuestVisitId: uuidSchema.optional(),
-  manualReason: optionalTextSchema(200),
-  coordinates: z
-    .object({
-      latitude: z.number().min(-90).max(90),
-      longitude: z.number().min(-180).max(180),
-      accuracyMeters: z.number().positive(),
-      timestampMs: z.number().int().positive(),
-    })
-    .optional(),
-});
+export const guardCheckInOutSchema = z.discriminatedUnion("subject", [
+  z.object({
+    subject: z.literal("resident"),
+    action: z.enum(["check_in", "check_out"]),
+    residentId: uuidSchema,
+    reason: optionalTextSchema(200),
+  }),
+  z.object({
+    subject: z.literal("guest_existing"),
+    action: z.enum(["check_in", "check_out"]),
+    guestVisitId: uuidSchema,
+    reason: optionalTextSchema(200),
+  }),
+  z.object({
+    subject: z.literal("guest_new_checkin"),
+    action: z.literal("check_in"),
+    firstName: requiredTextSchema("First Name", 80),
+    middleName: optionalTextSchema(80),
+    lastName: requiredTextSchema("Last Name", 80),
+    suffix: optionalTextSchema(20),
+    mobileNumber: optionalTextSchema(30),
+    hostResidentId: uuidSchema,
+    purposeOfVisit: visitPurposeSchema,
+    purposeNotes: optionalTextSchema(250),
+    reason: optionalTextSchema(200),
+  }),
+]);
 
 export type CreateLocationInput = z.infer<typeof createLocationSchema>;
 export type UpdateLocationInput = z.infer<typeof updateLocationSchema>;
-export type CheckInOutInput = z.infer<typeof checkInOutSchema>;
+export type GuardCheckInOutInput = z.infer<typeof guardCheckInOutSchema>;

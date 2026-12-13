@@ -7,7 +7,6 @@ import {
   Archive,
   ExternalLink,
   Plus,
-  QrCode,
   RotateCcw,
   Search,
   Users,
@@ -199,7 +198,7 @@ export function ResidentsManager({
       resetForm();
       setFeedback({
         type: "success",
-        text: "Resident registered and permanent QR pass generated.",
+        text: "Resident registered successfully.",
       });
       await refreshResidents();
     } catch {
@@ -248,9 +247,9 @@ export function ResidentsManager({
           <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
             Residents
           </h2>
-          <p className="text-sm text-[#64748B]">
+          <p className="text-sm font-medium text-[#4B5563]">
             Register residents using the Resident Information Form and manage
-            permanent QR passes.
+            property assignments.
           </p>
         </div>
 
@@ -684,7 +683,7 @@ export function ResidentsManager({
         <EmptyState
           icon={Users}
           title="No residents registered yet"
-          description="Register residents with their Building No., Unit No., and Registered Homeowner to issue permanent QR passes."
+          description="Register residents with their Building No., Unit No., and Registered Homeowner."
           action={
             canManage ? (
               <Button type="button" onClick={() => setShowForm(true)}>
@@ -703,7 +702,6 @@ export function ResidentsManager({
                 <TableHead>Full Name</TableHead>
                 <TableHead>Property</TableHead>
                 <TableHead>Homeowner</TableHead>
-                <TableHead>QR Pass</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
               </TableRow>
@@ -723,14 +721,8 @@ export function ResidentsManager({
                   <TableCell>
                     Building {r.buildingNo} · Unit {r.unitNo}
                   </TableCell>
-                  <TableCell className="text-[#64748B]">
+                  <TableCell className="text-[#4B5563]">
                     {r.homeownerName}
-                  </TableCell>
-                  <TableCell>
-                    <Badge variant={r.qrStatus === "active" ? "success" : "warning"}>
-                      <QrCode className="h-3 w-3" />
-                      <span>{r.qrStatus === "active" ? "Active" : "None"}</span>
-                    </Badge>
                   </TableCell>
                   <TableCell>
                     <Badge
@@ -745,7 +737,7 @@ export function ResidentsManager({
                       <Button asChild size="sm" variant="secondary">
                         <Link href={`/residents/${r.id}`}>
                           <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Profile & QR</span>
+                          <span>View Profile</span>
                         </Link>
                       </Button>
                       {canManage ? (

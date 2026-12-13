@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
       auth.context.profile.email,
     );
     return NextResponse.json(
-      { data: result.visit, qrCard: result.qrCard },
+      { data: result.visit },
       { status: 201 },
     );
   } catch (error) {

@@ -50,10 +50,5 @@ export const updateResidentSchema = createResidentSchema.partial().extend({
   status: recordStatusSchema.optional(),
 });
 
-export const replaceQrPassSchema = z.object({
-  reason: requiredTextSchema("Replacement Reason", 200),
-});
-
 export type CreateResidentInput = z.infer<typeof createResidentSchema>;
 export type UpdateResidentInput = z.infer<typeof updateResidentSchema>;
-export type ReplaceQrPassInput = z.infer<typeof replaceQrPassSchema>;

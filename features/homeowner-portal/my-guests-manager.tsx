@@ -1,15 +1,8 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import {
-  Download,
-  ExternalLink,
-  Plus,
-  UserCheck,
-  X,
-} from "lucide-react";
+import { Plus, UserCheck, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -25,7 +18,6 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { ToastBanner } from "@/components/ui/toast-banner";
-import type { GuestQrCardData } from "@/services/guest.service";
 import type { HomeownerPortalContext } from "@/services/homeowner-portal.service";
 
 export function MyGuestsManager({
@@ -36,7 +28,6 @@ export function MyGuestsManager({
   const router = useRouter();
   const [showForm, setShowForm] = React.useState(false);
   const [saving, setSaving] = React.useState(false);
-  const [issuedQr, setIssuedQr] = React.useState<GuestQrCardData | null>(null);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
@@ -74,7 +65,6 @@ export function MyGuestsManager({
         }),
       });
       const payload = (await response.json()) as {
-        qrCard?: GuestQrCardData;
         error?: string;
       };
       if (!response.ok) {
@@ -85,14 +75,13 @@ export function MyGuestsManager({
         return;
       }
 
-      setIssuedQr(payload.qrCard ?? null);
       setShowForm(false);
       setFirstName("");
       setLastName("");
       setMobileNumber("");
       setFeedback({
         type: "success",
-        text: "Guest registered and temporary QR pass generated.",
+        text: "Guest visit registered. The guard can check them in on arrival.",
       });
       router.refresh();
     } finally {
@@ -107,9 +96,9 @@ export function MyGuestsManager({
           <h2 className="text-2xl font-semibold tracking-tight text-[#1F2937]">
             My Guests
           </h2>
-          <p className="text-sm text-[#64748B]">
-            Register guests for Building {context.buildingNo} · Unit{" "}
-            {context.unitNo} and share their temporary QR pass.
+          <p className="text-sm font-medium text-[#4B5563]">
+            Pre-register guests for Building {context.buildingNo} · Unit{" "}
+            {context.unitNo}. Guards will check them in upon arrival.
           </p>
         </div>
 
@@ -124,55 +113,6 @@ export function MyGuestsManager({
       </div>
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
-
-      {issuedQr ? (
-        <Card className="border-2 border-[#15803D]/30">
-          <CardHeader className="flex flex-row items-center justify-between bg-[#F5F8F6]">
-            <CardTitle>Shareable Guest QR Pass</CardTitle>
-            <button
-              type="button"
-              onClick={() => setIssuedQr(null)}
-              aria-label="Close QR pass"
-            >
-              <X className="h-4 w-4 text-[#64748B]" />
-            </button>
-          </CardHeader>
-          <CardContent className="flex flex-col items-center gap-4 p-6 sm:flex-row">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={issuedQr.qrDataUrl}
-              alt={`Guest QR pass for ${issuedQr.guestName}`}
-              className="h-44 w-44 rounded-lg border border-[#E5E7EB] p-2"
-            />
-            <div className="space-y-1.5 text-sm">
-              <p className="text-lg font-semibold">{issuedQr.guestName}</p>
-              <p className="text-[#15803D] font-medium">
-                Building {issuedQr.buildingNo} · Unit {issuedQr.unitNo}
-              </p>
-              <p className="text-xs text-[#64748B]">
-                Host: {issuedQr.hostResidentName} · {issuedQr.purposeOfVisit}
-              </p>
-              <div className="flex flex-wrap gap-2 pt-2">
-                <Button asChild size="sm">
-                  <a
-                    href={issuedQr.qrDataUrl}
-                    download={`${issuedQr.visitCode}-guest-qr.png`}
-                  >
-                    <Download className="h-4 w-4" />
-                    <span>Download QR</span>
-                  </a>
-                </Button>
-                <Button asChild size="sm" variant="secondary">
-                  <Link href={`/pass/${issuedQr.rawToken}`} target="_blank">
-                    <ExternalLink className="h-4 w-4" />
-                    <span>Open Guest Pass Link</span>
-                  </Link>
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ) : null}
 
       {showForm ? (
         <Card>
@@ -283,7 +223,7 @@ export function MyGuestsManager({
               </div>
               <div className="flex items-end gap-2 sm:col-span-2">
                 <Button type="submit" disabled={saving}>
-                  {saving ? "Generating..." : "Save & Generate Guest QR"}
+                  {saving ? "Saving..." : "Register Guest"}
                 </Button>
                 <Button
                   type="button"
@@ -302,7 +242,7 @@ export function MyGuestsManager({
         <EmptyState
           icon={UserCheck}
           title="No guests registered yet"
-          description="Register a guest to generate a temporary QR pass link they can use to check in and check out."
+          description="Pre-register expected guests so guards can check them in quickly on arrival."
         />
       ) : (
         <Card>
@@ -314,13 +254,12 @@ export function MyGuestsManager({
                 <TableHead>Purpose</TableHead>
                 <TableHead>Expected Date</TableHead>
                 <TableHead>Status</TableHead>
-                <TableHead className="text-right">Guest Pass</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               {context.guestVisits.map((v) => (
                 <TableRow key={v.id}>
-                  <TableCell className="font-medium">{v.guestName}</TableCell>
+                  <TableCell className="font-semibold">{v.guestName}</TableCell>
                   <TableCell>{v.hostResidentName}</TableCell>
                   <TableCell>{v.purposeOfVisit}</TableCell>
                   <TableCell>{v.expectedVisitDate}</TableCell>
@@ -333,21 +272,6 @@ export function MyGuestsManager({
                     >
                       {v.visitStatus.replace("_", " ")}
                     </Badge>
-                  </TableCell>
-                  <TableCell className="text-right">
-                    {v.qrTokenPreview ? (
-                      <Button asChild size="sm" variant="secondary">
-                        <Link
-                          href={`/pass/${v.qrTokenPreview}`}
-                          target="_blank"
-                        >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          <span>Open Pass</span>
-                        </Link>
-                      </Button>
-                    ) : (
-                      "—"
-                    )}
                   </TableCell>
                 </TableRow>
               ))}
