@@ -12,6 +12,10 @@ import {
   ShieldCheck,
   Users,
 } from "lucide-react";
+import {
+  ChangePasswordDialog,
+  type PasswordTargetAccount,
+} from "@/components/accounts/change-password-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -97,6 +101,8 @@ export function AccountsHub({
     type: "success" | "error";
     text: string;
   } | null>(null);
+  const [passwordTarget, setPasswordTarget] =
+    React.useState<PasswordTargetAccount | null>(null);
 
   function getRegistrationUrl(code: string): string {
     const origin =
@@ -658,36 +664,37 @@ export function AccountsHub({
               <CardTitle>Registered Accounts ({accounts.length})</CardTitle>
             </CardHeader>
             <CardContent className="p-0">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Name</TableHead>
-                    <TableHead>Email</TableHead>
-                    <TableHead>Role</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Action</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {accounts.map((acc) => (
-                    <TableRow key={acc.id}>
-                      <TableCell className="font-semibold">
-                        {acc.full_name}
-                      </TableCell>
-                      <TableCell className="text-xs text-[#4B5563]">
-                        {acc.email}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant="neutral" className="capitalize">
-                          {acc.role === "staff" ? "Guard" : acc.role}
-                        </Badge>
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={acc.is_active ? "success" : "error"}>
-                          {acc.is_active ? "Active" : "Inactive"}
-                        </Badge>
-                      </TableCell>
-                      <TableCell className="text-right">
+              {/* Mobile Cards */}
+              <div className="divide-y divide-[#E5E7EB] md:hidden">
+                {accounts.map((acc) => (
+                  <div key={acc.id} className="space-y-2.5 p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-sm font-bold text-[#111827]">
+                          {acc.full_name}
+                        </p>
+                        <p className="text-xs font-medium text-[#4B5563]">
+                          {acc.email}
+                        </p>
+                      </div>
+                      <Badge variant={acc.is_active ? "success" : "error"}>
+                        {acc.is_active ? "Active" : "Inactive"}
+                      </Badge>
+                    </div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <Badge variant="neutral" className="capitalize">
+                        {acc.role === "staff" ? "Guard" : acc.role}
+                      </Badge>
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setPasswordTarget(acc)}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>Change Password</span>
+                        </Button>
                         <Button
                           type="button"
                           size="sm"
@@ -696,11 +703,69 @@ export function AccountsHub({
                         >
                           {acc.is_active ? "Deactivate" : "Activate"}
                         </Button>
-                      </TableCell>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop Table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Name</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Role</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Action</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {accounts.map((acc) => (
+                      <TableRow key={acc.id}>
+                        <TableCell className="font-semibold">
+                          {acc.full_name}
+                        </TableCell>
+                        <TableCell className="text-xs text-[#4B5563]">
+                          {acc.email}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant="neutral" className="capitalize">
+                            {acc.role === "staff" ? "Guard" : acc.role}
+                          </Badge>
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={acc.is_active ? "success" : "error"}>
+                            {acc.is_active ? "Active" : "Inactive"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex items-center justify-end gap-2">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setPasswordTarget(acc)}
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              <span>Change Password</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => handleToggleAccount(acc)}
+                            >
+                              {acc.is_active ? "Deactivate" : "Activate"}
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </CardContent>
           </Card>
 
@@ -767,6 +832,13 @@ export function AccountsHub({
           </Card>
         </div>
       ) : null}
+      <ChangePasswordDialog
+        account={passwordTarget}
+        onClose={() => setPasswordTarget(null)}
+        onSuccess={(message) =>
+          setFeedback({ type: "success", text: message })
+        }
+      />
     </div>
   );
 }

@@ -4,6 +4,10 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { AlertCircle, Building2, Loader2, Lock } from "lucide-react";
+import {
+  isTurnstileClientEnabled,
+  TurnstileWidget,
+} from "@/components/auth/turnstile-widget";
 import { Button } from "@/components/ui/button";
 import { PagePreloader } from "@/components/ui/preloader";
 import {
@@ -20,20 +24,33 @@ export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [turnstileToken, setTurnstileToken] = React.useState<string | null>(null);
+  const [turnstileResetKey, setTurnstileResetKey] = React.useState(0);
   const [errorMessage, setErrorMessage] = React.useState<string | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [redirecting, setRedirecting] = React.useState(false);
+  const turnstileEnabled = isTurnstileClientEnabled();
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setErrorMessage(null);
+
+    if (turnstileEnabled && !turnstileToken) {
+      setErrorMessage("Complete the security verification before signing in.");
+      return;
+    }
+
     setSubmitting(true);
 
     try {
       const response = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({
+          email,
+          password,
+          turnstileToken: turnstileToken ?? undefined,
+        }),
       });
 
       const payload = (await response.json()) as {
@@ -45,6 +62,9 @@ export default function LoginPage() {
 
       if (!response.ok || !payload.ok) {
         setErrorMessage(payload.error ?? "Unable to sign in. Check your login details.");
+        if (turnstileEnabled) {
+          setTurnstileResetKey((k) => k + 1);
+        }
         setSubmitting(false);
         return;
       }
@@ -61,6 +81,9 @@ export default function LoginPage() {
       router.refresh();
     } catch {
       setErrorMessage("Network error. Try again.");
+      if (turnstileEnabled) {
+        setTurnstileResetKey((k) => k + 1);
+      }
       setSubmitting(false);
     }
   }
@@ -142,10 +165,19 @@ export default function LoginPage() {
               />
             </div>
 
+            <TurnstileWidget
+              onToken={setTurnstileToken}
+              resetKey={turnstileResetKey}
+            />
+
             <Button
               type="submit"
               className="w-full"
-              disabled={submitting || redirecting}
+              disabled={
+                submitting ||
+                redirecting ||
+                (turnstileEnabled && !turnstileToken)
+              }
             >
               {submitting || redirecting ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />

@@ -11,6 +11,7 @@ export const loginSchema = z.object({
     .string()
     .min(8, "Password must contain at least 8 characters.")
     .max(128, "Password must not exceed 128 characters."),
+  turnstileToken: z.string().trim().max(2048).optional(),
 });
 
 export const recoverPasswordSchema = z.object({

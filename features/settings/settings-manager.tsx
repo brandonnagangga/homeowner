@@ -7,9 +7,14 @@ import {
   AlertTriangle,
   CheckCircle2,
   Database,
+  KeyRound,
   Shield,
   Users,
 } from "lucide-react";
+import {
+  ChangePasswordDialog,
+  type PasswordTargetAccount,
+} from "@/components/accounts/change-password-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,6 +37,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { LocationsManager } from "@/features/locations/locations-manager";
+import { ToastBanner } from "@/components/ui/toast-banner";
 import type { LocationRecord } from "@/services/location.service";
 
 export interface SettingsPageData {
@@ -102,6 +108,12 @@ export function SettingsManager({
   );
   const [saving, setSaving] = React.useState(false);
   const [savedMsg, setSavedMsg] = React.useState<string | null>(null);
+  const [passwordTarget, setPasswordTarget] =
+    React.useState<PasswordTargetAccount | null>(null);
+  const [accountToast, setAccountToast] = React.useState<{
+    type: "success" | "error";
+    text: string;
+  } | null>(null);
 
   const usedPercent = Math.min(
     100,
@@ -143,6 +155,8 @@ export function SettingsManager({
         title="Settings"
         helpText="Set the reference map location (e.g., Valley View) and radius, configure association preferences, monitor storage, and review audit logs."
       />
+
+      <ToastBanner toast={accountToast} onDismiss={() => setAccountToast(null)} />
 
       {/* Settings Tabs */}
       <div className="flex flex-wrap gap-2 border-b border-[#E5E7EB] pb-2">
@@ -369,40 +383,96 @@ export function SettingsManager({
           <CardHeader>
             <div className="flex items-center gap-2 text-[#15803D]">
               <Users className="h-5 w-5" />
-              <CardTitle>Administrative and Staff Accounts</CardTitle>
+              <CardTitle>Registered User Accounts</CardTitle>
             </div>
             <CardDescription>
-              Residents and guests do not have login accounts. Manage staff
-              access via Supabase Auth profiles.
+              Reset passwords for administrators, guards, and homeowners here or
+              from Register Account → Directory.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Full Name</TableHead>
-                  <TableHead>Email</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {data.staffAccounts.map((acc) => (
-                  <TableRow key={acc.id}>
-                    <TableCell className="font-medium">
-                      {acc.full_name}
-                    </TableCell>
-                    <TableCell>{acc.email}</TableCell>
-                    <TableCell className="capitalize">{acc.role}</TableCell>
-                    <TableCell>
-                      <Badge variant={acc.is_active ? "success" : "neutral"}>
-                        {acc.is_active ? "Active" : "Inactive"}
-                      </Badge>
-                    </TableCell>
+            {/* Mobile Cards */}
+            <div className="divide-y divide-[#E5E7EB] md:hidden">
+              {data.staffAccounts.map((acc) => (
+                <div key={acc.id} className="space-y-2.5 p-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <p className="text-sm font-bold text-[#111827]">
+                        {acc.full_name}
+                      </p>
+                      <p className="text-xs font-medium text-[#4B5563]">
+                        {acc.email}
+                      </p>
+                    </div>
+                    <Badge variant={acc.is_active ? "success" : "neutral"}>
+                      {acc.is_active ? "Active" : "Inactive"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <Badge variant="neutral" className="capitalize">
+                      {acc.role === "staff" ? "Guard" : acc.role}
+                    </Badge>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setPasswordTarget(acc)}
+                    >
+                      <KeyRound className="h-3.5 w-3.5" />
+                      <span>Change Password</span>
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table */}
+            <div className="hidden md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Full Name</TableHead>
+                    <TableHead>Email</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Action</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {data.staffAccounts.map((acc) => (
+                    <TableRow key={acc.id}>
+                      <TableCell className="font-semibold">
+                        {acc.full_name}
+                      </TableCell>
+                      <TableCell className="text-xs text-[#4B5563]">
+                        {acc.email}
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="neutral" className="capitalize">
+                          {acc.role === "staff" ? "Guard" : acc.role}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={acc.is_active ? "success" : "neutral"}>
+                          {acc.is_active ? "Active" : "Inactive"}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setPasswordTarget(acc)}
+                        >
+                          <KeyRound className="h-3.5 w-3.5" />
+                          <span>Change Password</span>
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           </CardContent>
         </Card>
       ) : null}
@@ -490,6 +560,14 @@ export function SettingsManager({
           </CardContent>
         </Card>
       ) : null}
+      <ChangePasswordDialog
+        account={passwordTarget}
+        onClose={() => setPasswordTarget(null)}
+        onSuccess={(message) => {
+          setAccountToast({ type: "success", text: message });
+          router.refresh();
+        }}
+      />
     </div>
   );
 }

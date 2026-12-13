@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { isSupabaseConfigured } from "@/lib/env";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 import { loginSchema } from "@/validations/auth";
 
 export async function POST(request: NextRequest) {
@@ -36,6 +37,17 @@ export async function POST(request: NextRequest) {
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0]?.message ?? "Enter valid login details.";
     return NextResponse.json({ error: firstIssue }, { status: 400 });
+  }
+
+  const turnstile = await verifyTurnstileToken(
+    parsed.data.turnstileToken,
+    clientKey,
+  );
+  if (!turnstile.ok) {
+    return NextResponse.json(
+      { error: turnstile.error ?? "Complete the security verification." },
+      { status: 400 },
+    );
   }
 
   if (!isSupabaseConfigured()) {

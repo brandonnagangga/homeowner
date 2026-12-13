@@ -1,12 +1,15 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { changePasswordSchema } from "@/app/api/staff/password/route";
 import { hasPermission } from "@/lib/permissions";
 import { checkRateLimit, resetRateLimitStore } from "@/lib/rate-limit";
+import { verifyTurnstileToken } from "@/lib/turnstile";
 import { loginSchema, recoverPasswordSchema } from "@/validations/auth";
 
 afterEach(() => {
   resetRateLimitStore();
+  vi.unstubAllEnvs();
 });
 
 describe("RBAC permissions", () => {
@@ -56,6 +59,42 @@ describe("Auth validation schemas", () => {
       true,
     );
     expect(recoverPasswordSchema.safeParse({ email: "" }).success).toBe(false);
+  });
+
+  it("validates admin change password payload", () => {
+    expect(
+      changePasswordSchema.safeParse({
+        userId: "not-a-uuid",
+        newPassword: "strongpassword123",
+      }).success,
+    ).toBe(false);
+    expect(
+      changePasswordSchema.safeParse({
+        userId: "550e8400-e29b-41d4-a716-446655440000",
+        newPassword: "short",
+      }).success,
+    ).toBe(false);
+    expect(
+      changePasswordSchema.safeParse({
+        userId: "550e8400-e29b-41d4-a716-446655440000",
+        newPassword: "NewSecurePassword123!",
+      }).success,
+    ).toBe(true);
+  });
+});
+
+describe("Cloudflare Turnstile verification", () => {
+  it("skips verification when TURNSTILE_SECRET_KEY is not configured", async () => {
+    vi.stubEnv("TURNSTILE_SECRET_KEY", "");
+    const result = await verifyTurnstileToken(undefined);
+    expect(result.ok).toBe(true);
+  });
+
+  it("rejects missing token when TURNSTILE_SECRET_KEY is configured", async () => {
+    vi.stubEnv("TURNSTILE_SECRET_KEY", "test-secret-key");
+    const result = await verifyTurnstileToken("");
+    expect(result.ok).toBe(false);
+    expect(result.error).toContain("security verification");
   });
 });
 
