@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { AppShell } from "@/components/layout/app-shell";
 import { Skeleton } from "@/components/ui/skeleton";
-import { requireApprovedHomeowner } from "@/lib/auth";
+import { requireHomeownerForSetup } from "@/lib/auth";
 
 async function HomeownerLayoutContent({
   children,
@@ -10,7 +10,7 @@ async function HomeownerLayoutContent({
   children: React.ReactNode;
 }) {
   await connection();
-  const { profile, isPreviewMode } = await requireApprovedHomeowner();
+  const { profile, isPreviewMode } = await requireHomeownerForSetup();
 
   return (
     <AppShell

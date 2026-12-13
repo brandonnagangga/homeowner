@@ -10,6 +10,7 @@ import {
   Building2,
   ChevronDown,
   DoorOpen,
+  KeyRound,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -19,6 +20,7 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { SelfChangePasswordDialog } from "@/components/accounts/self-change-password-dialog";
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -63,6 +65,7 @@ export function AppShell({
   const [sidebarOpen, setSidebarOpen] = React.useState(false);
   const [desktopCollapsed, setDesktopCollapsed] = React.useState(false);
   const [profileMenuOpen, setProfileMenuOpen] = React.useState(false);
+  const [changePasswordOpen, setChangePasswordOpen] = React.useState(false);
   const [signingOut, setSigningOut] = React.useState(false);
   const [pendingNav, setPendingNav] = React.useState<{
     targetHref: string;
@@ -368,6 +371,19 @@ export function AppShell({
                   <button
                     type="button"
                     role="menuitem"
+                    onClick={() => {
+                      setProfileMenuOpen(false);
+                      setChangePasswordOpen(true);
+                    }}
+                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-[#1F2937] hover:bg-[#F5F8F6]"
+                  >
+                    <KeyRound className="h-4 w-4 text-[#15803D]" />
+                    <span>Change Password</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    role="menuitem"
                     disabled={signingOut}
                     onClick={handleSignOut}
                     className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-[#DC2626] hover:bg-[#FEE2E2]/50 disabled:opacity-50"
@@ -473,6 +489,10 @@ export function AppShell({
           </div>
         </nav>
       </div>
+      <SelfChangePasswordDialog
+        open={changePasswordOpen}
+        onClose={() => setChangePasswordOpen(false)}
+      />
     </div>
   );
 }
