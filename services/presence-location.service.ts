@@ -29,7 +29,7 @@ export function requirePresenceLocation(
   };
 }
 
-type PresenceOperation = "resident_in" | "resident_out" | "guest_in" | "guest_out" | "guest_new";
+type PresenceOperation = "resident_in" | "resident_out" | "guest_in" | "guest_out" | "guest_new" | "resident_in_with_guests";
 
 export async function commitPresence(
   actorId: string | undefined,
@@ -40,12 +40,15 @@ export async function commitPresence(
   payload: Record<string, unknown>,
 ) {
   if (!actorId || !locationId) throw new ServiceError("Cannot verify the transaction. Sign in and try again.", 403);
-  const { error } = await createAdminSupabaseClient().rpc("commit_presence", {
-    p_actor: actorId,
-    p_kind: operation,
-    p_payload: { ...payload, evidence: { ...reading, locationId, deviceId } },
-  });
+  const supabase = createAdminSupabaseClient();
+  const args = { p_actor: actorId, p_payload: { ...payload, evidence: { ...reading, locationId, deviceId } } };
+  const { error } = operation === "resident_in_with_guests"
+    ? await supabase.rpc("commit_homeowner_guest_check_in", args)
+    : await supabase.rpc("commit_presence", { ...args, p_kind: operation });
   if (!error) return;
+  if (error.code === "23505" && error.message === "This guest is already checked in.") {
+    throw new ServiceError(error.message, 409);
+  }
   if (error.code === "23505") throw new ServiceError("One or more selected people are already checked in.", 409);
   if (error.code === "P0001" && error.message === "Check-out was already recorded.") {
     throw new ServiceError(error.message, 409);

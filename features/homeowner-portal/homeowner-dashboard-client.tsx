@@ -35,6 +35,9 @@ import { LOCATION_MESSAGES, PRESENCE_RADIUS_METERS } from "@/lib/geofence";
 import { presenceDeviceId, readPresenceLocation } from "@/lib/presence-location-client";
 import type { HomeownerPortalContext } from "@/services/homeowner-portal.service";
 import type { TransportMode } from "@/types/database";
+import { accompanyingGuestsSchema, MAX_ACCOMPANYING_GUESTS } from "@/validations/guest";
+
+const emptyGuest = { firstName: "", lastName: "", mobileNumber: "" };
 
 export function HomeownerDashboardClient({
   context,
@@ -54,6 +57,10 @@ export function HomeownerDashboardClient({
     string[]
   >([]);
   const [selectedPetIds, setSelectedPetIds] = React.useState<string[]>([]);
+  const [hasGuests, setHasGuests] = React.useState(false);
+  const [guestDrafts, setGuestDrafts] = React.useState<
+    Array<{ firstName: string; lastName: string; mobileNumber: string }>
+  >([emptyGuest]);
   const [transportMode, setTransportMode] =
     React.useState<TransportMode>("walking");
   const [transportOther, setTransportOther] = React.useState("");
@@ -103,6 +110,8 @@ export function HomeownerDashboardClient({
     );
     setSelectedResidentIds([primaryEligible ? primaryEligible.id : candidates[0].id]);
     setSelectedPetIds([]);
+    setHasGuests(false);
+    setGuestDrafts([emptyGuest]);
     if (context.vehicles.length > 0) {
       setTransportMode("registered_vehicle");
       setSelectedVehicleId(context.vehicles[0].id);
@@ -125,6 +134,12 @@ export function HomeownerDashboardClient({
     setSelectedPetIds((prev) =>
       prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
     );
+  }
+
+  function updateGuest(index: number, field: keyof typeof emptyGuest, value: string) {
+    setGuestDrafts((drafts) => drafts.map((guest, i) =>
+      i === index ? { ...guest, [field]: value } : guest,
+    ));
   }
 
   async function requestDeviceCoordinates() {
@@ -169,6 +184,14 @@ export function HomeownerDashboardClient({
       return;
     }
 
+    const guests = dialogAction === "check_in" && hasGuests
+      ? accompanyingGuestsSchema.safeParse(guestDrafts)
+      : undefined;
+    if (guests && !guests.success) {
+      setFeedback({ type: "error", text: guests.error.issues[0].message });
+      return;
+    }
+
     setSubmitting(true);
     setFeedback(null);
 
@@ -190,6 +213,7 @@ export function HomeownerDashboardClient({
           action: dialogAction,
           residentIds: selectedResidentIds,
           petIds: selectedPetIds,
+          guests: guests?.data,
           transportMode,
           transportOther:
             transportMode === "other" ? transportOther.trim() : undefined,
@@ -577,7 +601,7 @@ export function HomeownerDashboardClient({
                   <p className="text-sm font-bold text-[#1F2937]">
                     {context.homeownerName}
                   </p>
-                  <p className="text-xs font-medium text-[#64748B]">
+                  <p className="text-xs font-medium text-[#475569]">
                     Building {context.buildingNo} · Unit {context.unitNo}
                   </p>
                   <p
@@ -699,6 +723,88 @@ export function HomeownerDashboardClient({
                     </div>
                   )}
                 </div>
+
+                {/* Accompanying guests (check-in only) */}
+                {dialogAction === "check_in" ? (
+                  <div className="space-y-2 border-b border-[#E5E7EB] pb-4">
+                    <label className="flex cursor-pointer items-center gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={hasGuests}
+                        disabled={submitting}
+                        onChange={(e) => setHasGuests(e.target.checked)}
+                        className="h-4 w-4 rounded border-[#CBD5E1] accent-[#15803D]"
+                      />
+                      <span className="text-sm font-bold text-[#1F2937]">
+                        Do you have a guest with you?
+                      </span>
+                    </label>
+                    {hasGuests ? (
+                      <div className="space-y-3 pt-1">
+                        <p className="text-xs text-[#64748B]">
+                          Your guests will check in with you. The guard records their check-out.
+                        </p>
+                        {guestDrafts.map((g, idx) => (
+                          <div
+                            key={idx}
+                            className="grid gap-2 rounded-lg border border-[#E5E7EB] bg-[#F8FAFC] p-3 sm:grid-cols-3"
+                          >
+                            <Input
+                              aria-label={`Guest ${idx + 1} first name`}
+                              placeholder="First name *"
+                              required
+                              maxLength={80}
+                              disabled={submitting}
+                              value={g.firstName}
+                              onChange={(e) => updateGuest(idx, "firstName", e.target.value)}
+                            />
+                            <Input
+                              aria-label={`Guest ${idx + 1} last name`}
+                              placeholder="Last name *"
+                              required
+                              maxLength={80}
+                              disabled={submitting}
+                              value={g.lastName}
+                              onChange={(e) => updateGuest(idx, "lastName", e.target.value)}
+                            />
+                            <Input
+                              aria-label={`Guest ${idx + 1} contact number (optional)`}
+                              inputMode="numeric"
+                              placeholder="Contact no."
+                              maxLength={15}
+                              disabled={submitting}
+                              value={g.mobileNumber}
+                              onChange={(e) => updateGuest(idx, "mobileNumber", e.target.value.replace(/\D/g, ""))}
+                            />
+                            {guestDrafts.length > 1 ? (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                disabled={submitting}
+                                className="justify-self-start sm:col-span-3"
+                                onClick={() => setGuestDrafts((drafts) => drafts.filter((_, i) => i !== idx))}
+                              >
+                                Remove guest {idx + 1}
+                              </Button>
+                            ) : null}
+                          </div>
+                        ))}
+                        {guestDrafts.length < MAX_ACCOMPANYING_GUESTS ? (
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={submitting}
+                            onClick={() => setGuestDrafts((drafts) => [...drafts, emptyGuest])}
+                          >
+                            + Add another guest
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {/* Mode of transport */}
                 <div className="space-y-3">

@@ -143,15 +143,25 @@ test.describe("Full Module & Scenario Integration Suite", () => {
       "Toyota Vios — ABC 1234",
     );
 
-    // Confirm Check-In with a fresh browser location.
+    // Check in accompanying guests from the phone with the household.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await dialog.getByLabel("Do you have a guest with you?").check();
+    await dialog.getByLabel("Guest 1 first name").fill("Lina");
+    await dialog.getByLabel("Guest 1 last name").fill("Santos");
+    await dialog.getByRole("button", { name: "Add another guest" }).click();
+    await dialog.getByLabel("Guest 2 first name").fill("Mateo");
+    await dialog.getByLabel("Guest 2 last name").fill("Cruz");
+    expect(await dialog.evaluate((element) => element.scrollWidth <= window.innerWidth)).toBe(true);
     await dialog.getByRole("button", { name: "Confirm Check-In" }).click();
     await expect(dialog).toHaveCount(0);
+    await expect(page.getByText(/2 guests checked in with you/)).toBeVisible();
     await expect(page.getByText(/1 Checked In/i)).toBeVisible();
 
     // Open Check-Out Modal and use a DIFFERENT transport mode (Public Transport)
     await page.getByRole("button", { name: "Check Out" }).click();
     const outDialog = page.getByRole("dialog");
     await expect(outDialog).toBeVisible();
+    await expect(outDialog.getByLabel("Do you have a guest with you?")).toHaveCount(0);
     await outDialog.getByLabel("Public Transport").check();
     await outDialog.getByRole("button", { name: "Confirm Check-Out" }).click();
     await expect(outDialog).toHaveCount(0);
@@ -162,9 +172,16 @@ test.describe("Full Module & Scenario Integration Suite", () => {
     await expect(
       page.getByRole("main").getByRole("heading", { name: /My Logbook/i }),
     ).toBeVisible();
-    await expect(page.getByRole("row").filter({ hasText: "Checked Out" })).toContainText("Homeowner");
-    await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.getByRole("main").getByText("Homeowner", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("Lina Santos", { exact: true }).filter({ visible: true })).toBeVisible();
+    await expect(page.getByText("Guest", { exact: true }).filter({ visible: true })).toHaveCount(2);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(page.getByRole("row").filter({ hasText: "Checked Out" })).toContainText("Homeowner");
+    for (const name of ["Lina Santos", "Mateo Cruz"]) {
+      const guestRow = page.getByRole("row").filter({ hasText: name });
+      await expect(guestRow.getByText("Guest", { exact: true })).toBeVisible();
+      await expect(guestRow).toContainText("Checked In");
+    }
 
     expect(pageErrors).toEqual([]);
   });

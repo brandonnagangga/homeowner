@@ -26,6 +26,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PersonTypeBadge } from "@/components/ui/person-type-badge";
 import { TablePagination } from "@/components/ui/pagination";
 import {
   Table,
@@ -663,7 +664,12 @@ export function LogbookManager({
                       <p className="text-sm font-bold text-[#111827]">
                         {l.snapshot_resident_name}
                       </p>
-                      <p className="font-medium text-[#4B5563]">{l.personType ?? "Type unavailable"}</p>
+                      <div className="mt-0.5 flex items-center gap-1.5">
+                        <PersonTypeBadge type={l.personType} />
+                        <span className="font-mono text-[11px] text-[#4B5563]">
+                          {l.snapshot_resident_code}
+                        </span>
+                      </div>
                       <p className="font-semibold text-[#4B5563]">
                         Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
                       </p>
@@ -771,8 +777,11 @@ export function LogbookManager({
                     <TableRow key={l.id}>
                       <TableCell className="font-semibold">
                         <div>{l.snapshot_resident_name}</div>
-                        <div className="text-xs font-medium text-[#4B5563]">
-                          {l.personType ?? "Type unavailable"} · {l.snapshot_resident_code}
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <PersonTypeBadge type={l.personType} />
+                          <span className="font-mono text-[11px] font-medium text-[#4B5563]">
+                            {l.snapshot_resident_code}
+                          </span>
                         </div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
@@ -898,6 +907,7 @@ export function LogbookManager({
                       <p className="text-sm font-bold text-[#111827]">
                         {l.snapshot_guest_name}
                       </p>
+                      <PersonTypeBadge type="Guest" className="mt-0.5" />
                       <p className="font-semibold text-[#4B5563]">
                         Host: {l.snapshot_host_resident_name} · Bldg{" "}
                         {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
@@ -969,6 +979,7 @@ export function LogbookManager({
                     <TableRow key={l.id}>
                       <TableCell className="font-semibold">
                         {l.snapshot_guest_name}
+                        <div className="mt-1"><PersonTypeBadge type="Guest" /></div>
                       </TableCell>
                       <TableCell>{l.snapshot_host_resident_name}</TableCell>
                       <TableCell className="whitespace-nowrap">
@@ -1078,7 +1089,7 @@ export function LogbookManager({
                       <TableRow key={h.id}>
                         <TableCell className="font-medium">
                           {h.original_resident_name}
-                          <div className="text-xs text-[#4B5563]">{h.personType ?? "Type unavailable"}</div>
+                          <div className="mt-1"><PersonTypeBadge type={h.personType} /></div>
                         </TableCell>
                         <TableCell>
                           Bldg {h.original_building_no} · Unit{" "}
@@ -1141,6 +1152,7 @@ export function LogbookManager({
                     <TableRow key={h.id}>
                       <TableCell className="font-medium">
                         {h.original_guest_name}
+                        <div className="mt-1"><PersonTypeBadge type="Guest" /></div>
                       </TableCell>
                       <TableCell>{h.original_host_resident_name}</TableCell>
                       <TableCell>

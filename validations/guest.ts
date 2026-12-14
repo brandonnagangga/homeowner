@@ -31,3 +31,12 @@ export const registerGuestVisitSchema = z.object({
 });
 
 export type RegisterGuestVisitInput = z.infer<typeof registerGuestVisitSchema>;
+
+export const MAX_ACCOMPANYING_GUESTS = 5;
+
+export const accompanyingGuestsSchema = z
+  .array(registerGuestVisitSchema.pick({ firstName: true, lastName: true, mobileNumber: true }))
+  .min(1, "Add at least one guest.")
+  .max(MAX_ACCOMPANYING_GUESTS, `You can add up to ${MAX_ACCOMPANYING_GUESTS} guests at a time.`);
+
+export type AccompanyingGuest = z.infer<typeof accompanyingGuestsSchema>[number];
