@@ -20,6 +20,7 @@ import {
   registerHomeownerGuestVisit,
 } from "@/services/homeowner-portal.service";
 import { createLocation, updateLocation } from "@/services/location.service";
+import { getHostPresence, listCurrentOccupants } from "@/services/occupancy.service";
 import {
   deleteExportedBatchLogs,
   generateWeeklyExcelExport,
@@ -148,7 +149,7 @@ describe("Direct homeowner registration, 6-digit OTP, and password recovery sche
 });
 
 describe("Homeowner group check-in/out, pets, transport snapshots, ownership isolation, and export/import", () => {
-  it("supports group check-in with separate log rows, independent checkout, pets, transport modes, vehicle snapshot immutability, non-blocking location, and export/import", async () => {
+  it("supports group check-in, independent checkout, pets, transport snapshots, geofencing, and export/import", async () => {
     ensurePreviewHomeownerSeed();
     const store = getPreviewStore();
     const unitId = store.unitOwners.find(
@@ -208,7 +209,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
         coordinates: null,
         actorEmail: "homeowner.preview@local.test",
       }),
-    ).rejects.toThrow("Turn on location access to check in or check out.");
+    ).rejects.toThrow("We cannot detect your location.");
 
     // 1. Group Check-In: homeowner + spouse + Max (only selected pet) + Registered Vehicle
     //    With near GPS coordinates at reference location
@@ -219,7 +220,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
       transportMode: "registered_vehicle",
       vehicleId: vios.id,
       action: "check_in",
-      coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10 },
+      coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10, timestampMs: Date.now() },
       actorEmail: "homeowner.preview@local.test",
     });
 
@@ -243,6 +244,11 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
     expect(primaryLog!.check_in_transport_mode).toBe("registered_vehicle");
     expect(primaryLog!.snapshot_check_in_vehicle_name).toBe("Toyota Vios");
     expect(primaryLog!.snapshot_check_in_plate_number).toBe("ABC 1234");
+    const { residentLogs } = await getLogbookOverview();
+    expect(residentLogs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ resident_id: primary.id, personType: "Homeowner" }),
+      expect.objectContaining({ resident_id: spouse.id, personType: "Resident" }),
+    ]));
 
     // Verify ONLY the selected pet (Max) was linked — not Milo
     const linkedPets = store.residentLogPets.filter(
@@ -263,24 +269,32 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
         residentIds: [primary.id],
         transportMode: "walking",
         action: "check_in",
-        coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10 },
+        coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10, timestampMs: Date.now() },
         actorEmail: "homeowner.preview@local.test",
       }),
     ).rejects.toThrow("already checked in");
 
-    // 2. Partial Check-Out: ONLY primary checks out via Public Transport with GPS coordinates (~1 km away)
+    // 2. Reject a checkout outside the site before recording the nearby checkout.
     //    Spouse must REMAIN checked in!
+    await expect(processHomeownerSelfCheckInOut({
+      homeownerId: PREVIEW_HOMEOWNER_ID,
+      residentIds: [primary.id],
+      action: "check_out",
+      coordinates: { latitude: 14.6085, longitude: 120.9842, accuracyMeters: 12, timestampMs: Date.now() },
+      actorEmail: "homeowner.preview@local.test",
+    })).rejects.toThrow("outside the 100-meter");
+    expect(primaryLog!.entry_status).toBe("checked_in");
     const primaryOut = await processHomeownerSelfCheckInOut({
       homeownerId: PREVIEW_HOMEOWNER_ID,
       residentIds: [primary.id],
       transportMode: "public_transport",
       action: "check_out",
-      coordinates: { latitude: 14.6085, longitude: 120.9842, accuracyMeters: 12 },
+      coordinates: { latitude: 14.59995, longitude: 120.9842, accuracyMeters: 12, timestampMs: Date.now() },
       actorEmail: "homeowner.preview@local.test",
     });
-    expect(primaryOut.isFarAway).toBe(true);
+    expect(primaryOut.isFarAway).toBe(false);
     expect(primaryOut.locationAvailability).toBe("available");
-    expect(primaryOut.distanceKm!).toBeCloseTo(1.0, 1);
+    expect(primaryOut.distanceKm!).toBeCloseTo(0.05, 3);
     const recordedCheckOutKm = primaryOut.distanceKm!;
 
     // Confirm primary checked out with different transport mode, while spouse is STILL checked in
@@ -295,7 +309,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
       residentIds: [spouse.id],
       transportMode: "walking",
       action: "check_out",
-      coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10 },
+      coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10, timestampMs: Date.now() },
       actorEmail: "homeowner.preview@local.test",
     });
     expect(spouseLog!.entry_status).toBe("checked_out");
@@ -397,6 +411,10 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
 
     const overview = await getLogbookOverview();
     expect(overview.historicalResidentLogs).toHaveLength(2);
+    expect(overview.historicalResidentLogs).toEqual(expect.arrayContaining([
+      expect.objectContaining({ original_record_id: primaryLog!.id, personType: "Homeowner" }),
+      expect.objectContaining({ original_record_id: spouseLog!.id, personType: "Resident" }),
+    ]));
     const importedPrimary = overview.historicalResidentLogs.find(
       (h) => h.original_record_id === primaryLog!.id,
     )!;
@@ -413,7 +431,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
     );
   });
 
-  it("supports guard-assisted group resident check-in/out and guest check-in/out without QR codes or guard GPS", async () => {
+  it("records guard location and keeps residents, guests, and host presence separate", async () => {
     const b1 = await createBuilding({ buildingNo: "2" });
     const u1 = await createUnit({ buildingId: b1.id, unitNo: "101" });
     const owner = await createHomeowner({ firstName: "Ana", lastName: "Cruz" });
@@ -454,13 +472,21 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
       fullName: "Guard Mario",
     };
 
-    // Guard records a group check-in for Ana + Ben via Other transport (no guard GPS used!)
+    await createLocation({
+      name: "Guard Station", latitude: 14.5995, longitude: 120.9842,
+      allowedRadiusMeters: 100, allowedTransactionType: "both",
+    }, guard.email);
+    const reading = () => ({ latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10, timestampMs: Date.now() });
+    expect((await getHostPresence(ana.id)).status).toBe("no_active");
+
+    // Guard records a group check-in for Ana and Ben.
     const resIn = await processGuardCheckInOrOut(
       {
         subject: "resident",
         action: "check_in",
         residentId: ana.id,
         residentIds: [ana.id, ben.id],
+        coordinates: reading(),
         transportMode: "other",
         transportOther: "Tricycle",
       },
@@ -470,6 +496,8 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
     expect(resIn.recordedByName).toBe("Guard Mario");
     expect(resIn.residentIds).toEqual([ana.id, ben.id]);
     expect(resIn.groupId).toBeTruthy();
+    expect((await getHostPresence(ana.id)).status).toBe("inside");
+    expect((await listCurrentOccupants()).map(row => row.fullName)).toEqual(expect.arrayContaining(["Ana Cruz", "Ben Cruz"]));
 
     // Duplicate resident check-in is blocked
     await expect(
@@ -478,6 +506,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
           subject: "resident",
           action: "check_in",
           residentId: ana.id,
+          coordinates: reading(),
         },
         guard,
       ),
@@ -489,11 +518,14 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
         subject: "resident",
         action: "check_out",
         residentId: ana.id,
+        coordinates: reading(),
         transportMode: "walking",
       },
       guard,
     );
     expect(resOut.action).toBe("check_out");
+    expect(await getHostPresence(ana.id)).toMatchObject({ status: "checked_out", checkOutAt: resOut.recordedAt });
+    expect((await listCurrentOccupants()).map(row => row.fullName)).not.toContain("Ana Cruz");
 
     // Guard registers & checks in a guest directly (auto-retrieves building & unit)
     const gIn = await processGuardCheckInOrOut(
@@ -504,6 +536,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
         lastName: "Reyes",
         hostResidentId: ana.id,
         purposeOfVisit: "Delivery",
+        coordinates: reading(),
       },
       guard,
     );
@@ -524,6 +557,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
         subject: "guest_existing",
         action: "check_out",
         guestVisitId: activeVisit!.visitId,
+        coordinates: reading(),
       },
       guard,
     );
@@ -546,6 +580,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
         subject: "guest_existing",
         action: "check_in",
         guestVisitId: preReg.id,
+        coordinates: reading(),
       },
       guard,
     );
@@ -560,7 +595,8 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
     expect(anaLog?.check_in_group_id).toBe(benLog?.check_in_group_id);
     expect(anaLog?.check_in_latitude).toBeNull();
     expect(anaLog?.check_out_latitude).toBeNull();
-    expect(anaLog?.check_in_location_availability).toBe("unavailable");
+    expect(anaLog?.check_in_location_availability).toBe("available");
+    expect(anaLog?.check_out_recorded_by_name).toBe("Guard Mario");
     expect(anaLog?.entry_status).toBe("checked_out");
     expect(benLog?.entry_status).toBe("checked_in");
   });

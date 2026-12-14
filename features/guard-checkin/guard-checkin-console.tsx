@@ -33,9 +33,13 @@ import { Label } from "@/components/ui/label";
 import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { ToastBanner } from "@/components/ui/toast-banner";
 import { formatPhDateTime } from "@/lib/time";
+import { LOCATION_MESSAGES, PRESENCE_RADIUS_METERS } from "@/lib/geofence";
+import { presenceDeviceId, readPresenceLocation } from "@/lib/presence-location-client";
+import { HOST_PRESENCE_LABELS, type HostPresence } from "@/lib/occupancy";
 import type {
   GuardCheckInOutResult,
   GuardConsoleData,
+  GuardGuestEntryItem,
   GuardResidentEntryItem,
 } from "@/services/checkin.service";
 import type { TransportMode } from "@/types/database";
@@ -66,6 +70,8 @@ export function GuardCheckInConsole({
     text: string;
   } | null>(null);
 
+  const [locationNotice, setLocationNotice] = React.useState("Location is checked when you submit.");
+
   // Guard-assisted resident group modal state
   const [residentModal, setResidentModal] = React.useState<{
     resident: GuardResidentEntryItem;
@@ -86,6 +92,7 @@ export function GuardCheckInConsole({
   const [lastName, setLastName] = React.useState("");
   const [suffix, setSuffix] = React.useState("");
   const [mobileNumber, setMobileNumber] = React.useState("");
+  const [knownGuestCode, setKnownGuestCode] = React.useState("");
   const [hostSearch, setHostSearch] = React.useState("");
   const [hostResidentId, setHostResidentId] = React.useState("");
   const [hostDropdownOpen, setHostDropdownOpen] = React.useState(false);
@@ -94,8 +101,32 @@ export function GuardCheckInConsole({
   const [otherPurpose, setOtherPurpose] = React.useState("");
   const [purposeNotes, setPurposeNotes] = React.useState("");
   const [submittingGuest, setSubmittingGuest] = React.useState(false);
+  const [hostCheck, setHostCheck] = React.useState<{ id: string; presence?: HostPresence; error?: string }>();
 
   const selectedHost = data.residents.find((r) => r.id === hostResidentId);
+  const hostPresence = hostCheck?.id === hostResidentId ? hostCheck.presence : undefined;
+  const hostError = hostCheck?.id === hostResidentId ? hostCheck.error : undefined;
+
+  React.useEffect(() => {
+    if (!hostResidentId) return;
+    const controller = new AbortController();
+    async function readHost() {
+      try {
+        const result = await fetch("/api/check-in-out?hostResidentId=" + encodeURIComponent(hostResidentId), {
+          cache: "no-store", signal: controller.signal,
+        });
+        const payload = await result.json() as { data?: HostPresence; error?: string };
+        if (!controller.signal.aborted) {
+          setHostCheck({ id: hostResidentId, presence: result.ok ? payload.data : undefined, error: payload.error });
+        }
+      } catch {
+        if (!controller.signal.aborted) setHostCheck({ id: hostResidentId, error: "Cannot check the host's presence. Select the host again." });
+      }
+    }
+    void readHost();
+    const timer = window.setInterval(readHost, 5000);
+    return () => { controller.abort(); window.clearInterval(timer); };
+  }, [hostResidentId]);
 
   const filteredResidents = data.residents.filter((r) => {
     const q = residentQuery.trim().toLowerCase();
@@ -137,6 +168,35 @@ export function GuardCheckInConsole({
   const checkedInGuestsCount = data.guestVisits.filter(
     (v) => v.entryStatus === "checked_in",
   ).length;
+
+  async function recordGuardAction(body: object): Promise<Response> {
+    setLocationNotice("Detecting the guard device location…");
+    const coordinates = await readPresenceLocation();
+    if (!coordinates) {
+      setLocationNotice(LOCATION_MESSAGES.unavailable);
+      return Response.json({ error: LOCATION_MESSAGES.unavailable }, { status: 422 });
+    }
+    try {
+      const response = await fetch("/api/check-in-out", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...body, coordinates, deviceId: presenceDeviceId() }),
+      });
+      const payload = await response.clone().json() as {
+        data?: GuardCheckInOutResult;
+        error?: string;
+        distanceMeters?: number | null;
+      };
+      const distance = payload.data?.distanceMeters ?? payload.distanceMeters;
+      const message = response.ok ? LOCATION_MESSAGES.within : payload.error ?? "Unable to check the location.";
+      setLocationNotice(typeof distance === "number" ? distance.toFixed(1) + " m. " + message : message);
+      return response;
+    } catch {
+      const message = "Unable to record the transaction. Try again.";
+      setLocationNotice(message);
+      return Response.json({ error: message }, { status: 503 });
+    }
+  }
 
   async function refresh() {
     const res = await fetch("/api/check-in-out");
@@ -189,23 +249,19 @@ export function GuardCheckInConsole({
     setSubmittingResidentModal(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/check-in-out", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subject: "resident",
-          action: residentModal.action,
-          residentId: modalResidentIds[0],
-          residentIds: modalResidentIds,
-          petIds: modalPetIds,
-          transportMode: modalTransportMode,
-          transportOther:
-            modalTransportMode === "other"
-              ? modalTransportOther.trim()
-              : undefined,
-          vehicleId:
-            modalTransportMode === "registered_vehicle" ? modalVehicleId : null,
-        }),
+      const res = await recordGuardAction({
+        subject: "resident",
+        action: residentModal.action,
+        residentId: modalResidentIds[0],
+        residentIds: modalResidentIds,
+        petIds: modalPetIds,
+        transportMode: modalTransportMode,
+        transportOther:
+          modalTransportMode === "other"
+            ? modalTransportOther.trim()
+            : undefined,
+        vehicleId:
+          modalTransportMode === "registered_vehicle" ? modalVehicleId : null,
       });
       const payload = (await res.json()) as {
         data?: GuardCheckInOutResult;
@@ -227,20 +283,47 @@ export function GuardCheckInConsole({
   }
 
   async function handleGuestVisitAction(
-    guestVisitId: string,
+    visit: GuardGuestEntryItem,
     action: "check_in" | "check_out",
   ) {
+    const guestVisitId = visit.visitId;
     setProcessingId(guestVisitId);
     setFeedback(null);
     try {
-      const res = await fetch("/api/check-in-out", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subject: "guest_existing",
-          action,
-          guestVisitId,
-        }),
+      let reviewedHostStatus: HostPresence["status"] | undefined;
+      if (action === "check_in") {
+        const response = await fetch("/api/check-in-out?hostResidentId=" + encodeURIComponent(visit.hostResidentId), {
+          cache: "no-store",
+        });
+        const result = await response.json() as { data?: HostPresence; error?: string };
+        if (!response.ok || !result.data) {
+          setFeedback({ type: "error", text: result.error ?? "Cannot check the host's presence. Try again." });
+          return;
+        }
+        const presence = result.data;
+        const { default: Swal } = await import("sweetalert2");
+        const confirmation = await Swal.fire({
+          title: HOST_PRESENCE_LABELS[presence.status],
+          text: [
+            `${visit.hostResidentName} · Building ${visit.buildingNo} · Unit ${visit.unitNo}`,
+            presence.checkInAt ? `Checked in ${formatPhDateTime(presence.checkInAt)}.` : "",
+            presence.checkOutAt ? `Checked out ${formatPhDateTime(presence.checkOutAt)}.` : "",
+            presence.status !== "inside" ? "Follow the building's visitor admission policy." : "",
+          ].filter(Boolean).join(" "),
+          icon: presence.status === "inside" ? "info" : "warning",
+          showCancelButton: true,
+          confirmButtonText: "Check In Guest",
+          confirmButtonColor: "#15803D",
+          focusCancel: presence.status !== "inside",
+        });
+        if (!confirmation.isConfirmed) return;
+        reviewedHostStatus = presence.status;
+      }
+      const res = await recordGuardAction({
+        subject: "guest_existing",
+        action,
+        guestVisitId,
+        reviewedHostStatus,
       });
       const payload = (await res.json()) as {
         data?: GuardCheckInOutResult;
@@ -255,6 +338,8 @@ export function GuardCheckInConsole({
       }
       setFeedback({ type: "success", text: payload.data.message });
       await refresh();
+    } catch {
+      setFeedback({ type: "error", text: "Cannot complete the guest transaction. Try again." });
     } finally {
       setProcessingId(null);
     }
@@ -271,30 +356,32 @@ export function GuardCheckInConsole({
       });
       return;
     }
+    if (!hostPresence) {
+      setFeedback({ type: "error", text: "Wait until the system checks the host's presence." });
+      return;
+    }
 
     setSubmittingGuest(true);
     setFeedback(null);
     try {
-      const res = await fetch("/api/check-in-out", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          subject: "guest_new_checkin",
-          action: "check_in",
-          firstName,
-          middleName,
-          lastName,
-          suffix,
-          mobileNumber,
-          hostResidentId,
-          purposeOfVisit,
-          purposeNotes:
-            purposeOfVisit === "Other" && otherPurpose.trim()
-              ? purposeNotes.trim()
-                ? `${otherPurpose.trim()} — ${purposeNotes.trim()}`
-                : otherPurpose.trim()
-              : purposeNotes,
-        }),
+      const res = await recordGuardAction({
+        subject: "guest_new_checkin",
+        action: "check_in",
+        firstName,
+        middleName,
+        lastName,
+        suffix,
+        mobileNumber,
+        hostResidentId,
+        knownGuestCode,
+        reviewedHostStatus: hostPresence.status,
+        purposeOfVisit,
+        purposeNotes:
+          purposeOfVisit === "Other" && otherPurpose.trim()
+            ? purposeNotes.trim()
+              ? `${otherPurpose.trim()} — ${purposeNotes.trim()}`
+              : otherPurpose.trim()
+            : purposeNotes,
       });
       const payload = (await res.json()) as {
         data?: GuardCheckInOutResult;
@@ -313,6 +400,7 @@ export function GuardCheckInConsole({
       setLastName("");
       setSuffix("");
       setMobileNumber("");
+      setKnownGuestCode("");
       setHostResidentId("");
       setHostSearch("");
       setHostDropdownOpen(false);
@@ -327,6 +415,9 @@ export function GuardCheckInConsole({
 
   return (
     <div className="space-y-6">
+      <p role="status" className="text-sm text-muted-foreground">
+        Allowed radius: {PRESENCE_RADIUS_METERS} m. {locationNotice}
+      </p>
       <PageHeaderHelp
         title="Check In / Check Out"
         helpText="Check in incoming guests by selecting their host resident, or check in residents who do not have a phone. All timestamps are recorded in Philippine Time (PHT)."
@@ -518,6 +609,10 @@ export function GuardCheckInConsole({
             </CardHeader>
             <CardContent>
               <form onSubmit={handleNewGuestCheckIn} className="space-y-4">
+                <div className="space-y-1.5">
+                  <Label htmlFor="known-guest-id">Existing Guest ID (Optional)</Label>
+                  <Input id="known-guest-id" value={knownGuestCode} onChange={event => setKnownGuestCode(event.target.value)} />
+                </div>
                 <div className="grid gap-4 sm:grid-cols-4">
                   <div className="space-y-1.5">
                     <Label htmlFor="g-first" required>
@@ -708,12 +803,22 @@ export function GuardCheckInConsole({
                   </div>
 
                   {selectedHost ? (
-                    <div className="flex items-center gap-2 rounded-lg border border-[#BBF7D0] bg-[#DCFCE7] px-3 py-2 text-xs font-bold text-[#15803D]">
-                      <Building2 className="h-4 w-4 shrink-0" />
-                      <span>
-                        Assigned Property: Building {selectedHost.buildingNo} ·
-                        Unit {selectedHost.unitNo}
-                      </span>
+                    <div role="status" className="space-y-1 rounded-lg border p-3 text-sm">
+                      <p className="font-semibold">{selectedHost.fullName}</p>
+                      <p className="flex items-center gap-2">
+                        <Building2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+                        Building {selectedHost.buildingNo} · Unit {selectedHost.unitNo}
+                      </p>
+                      {hostPresence ? (
+                        <>
+                          <Badge variant={hostPresence.status === "inside" ? "success" : "warning"}>
+                            {HOST_PRESENCE_LABELS[hostPresence.status]}
+                          </Badge>
+                          {hostPresence.checkInAt && <p>Check-in: {formatPhDateTime(hostPresence.checkInAt)}</p>}
+                          {hostPresence.checkOutAt && <p>Check-out: {formatPhDateTime(hostPresence.checkOutAt)}</p>}
+                          {hostPresence.status !== "inside" && <p className="text-amber-800">The host is not inside. Follow the visitor admission rules.</p>}
+                        </>
+                      ) : <p>{hostError ?? "Checking the host's presence…"}</p>}
                     </div>
                   ) : null}
                 </div>
@@ -730,7 +835,7 @@ export function GuardCheckInConsole({
 
                 <Button
                   type="submit"
-                  disabled={submittingGuest}
+                  disabled={submittingGuest || !hostPresence}
                   className="w-full sm:w-auto"
                 >
                   <LogIn className="h-4 w-4" aria-hidden="true" />
@@ -812,7 +917,7 @@ export function GuardCheckInConsole({
                               disabled={isBusy}
                               onClick={() =>
                                 handleGuestVisitAction(
-                                  visit.visitId,
+                                  visit,
                                   "check_out",
                                 )
                               }
@@ -829,7 +934,7 @@ export function GuardCheckInConsole({
                               disabled={isBusy}
                               onClick={() =>
                                 handleGuestVisitAction(
-                                  visit.visitId,
+                                  visit,
                                   "check_in",
                                 )
                               }

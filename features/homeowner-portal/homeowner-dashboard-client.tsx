@@ -31,6 +31,8 @@ import {
   formatDistanceKm,
 } from "@/lib/geo";
 import { formatPhDateTime } from "@/lib/time";
+import { LOCATION_MESSAGES, PRESENCE_RADIUS_METERS } from "@/lib/geofence";
+import { presenceDeviceId, readPresenceLocation } from "@/lib/presence-location-client";
 import type { HomeownerPortalContext } from "@/services/homeowner-portal.service";
 import type { TransportMode } from "@/types/database";
 
@@ -125,53 +127,20 @@ export function HomeownerDashboardClient({
     );
   }
 
-  async function requestDeviceCoordinates(): Promise<{
-    latitude: number;
-    longitude: number;
-    accuracyMeters: number;
-    timestampMs: number;
-  } | null> {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocationBlocked(true);
-      setLocationNotice(
-        "Location services are not available on this browser. Turn on location or ask a guard for assistance.",
-      );
+  async function requestDeviceCoordinates() {
+    setLiveDistanceKm(null);
+    setLocationNotice("Detecting your location…");
+    const reading = await readPresenceLocation();
+    setLocationBlocked(!reading);
+    if (!reading) {
+      setLocationNotice(LOCATION_MESSAGES.unavailable);
       return null;
     }
-
-    return new Promise((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLocationBlocked(false);
-          const coords = {
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracyMeters: pos.coords.accuracy,
-            timestampMs: pos.timestamp || Date.now(),
-          };
-          if (context.referenceLocation) {
-            const dist = calculateHaversineDistanceKm(coords, {
-              latitude: context.referenceLocation.latitude,
-              longitude: context.referenceLocation.longitude,
-            });
-            setLiveDistanceKm(dist);
-          }
-          setLocationNotice(
-            `Location detected (accuracy ±${Math.round(pos.coords.accuracy)} m).`,
-          );
-          resolve(coords);
-        },
-        () => {
-          setLiveDistanceKm(null);
-          setLocationBlocked(true);
-          setLocationNotice(
-            "Location is turned off or permission was denied. Turn on location access to check in or check out.",
-          );
-          resolve(null);
-        },
-        { enableHighAccuracy: true, timeout: 6000 },
-      );
-    });
+    if (context.referenceLocation) {
+      setLiveDistanceKm(calculateHaversineDistanceKm(reading, context.referenceLocation));
+    }
+    setLocationNotice(`Location detected (accuracy ±${Math.round(reading.accuracyMeters)} m).`);
+    return reading;
   }
 
   async function handleConfirmDialog(event: React.FormEvent<HTMLFormElement>) {
@@ -208,7 +177,7 @@ export function HomeownerDashboardClient({
       if (!coords) {
         setFeedback({
           type: "error",
-          text: "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
+          text: LOCATION_MESSAGES.unavailable,
         });
         setDialogAction(null);
         return;
@@ -227,6 +196,7 @@ export function HomeownerDashboardClient({
           vehicleId:
             transportMode === "registered_vehicle" ? selectedVehicleId : null,
           coordinates: coords,
+          deviceId: presenceDeviceId(),
         }),
       });
       const payload = (await response.json()) as {
@@ -235,15 +205,19 @@ export function HomeownerDashboardClient({
           residentId: string;
           residentIds?: string[];
           residentName: string;
+          distanceKm: number;
           formattedDistance: string;
           isFarAway: boolean;
           distanceSummary: string;
           action: "check_in" | "check_out";
         };
         error?: string;
+        distanceMeters?: number | null;
       };
 
       if (!response.ok || !payload.data) {
+        if (typeof payload.distanceMeters === "number") setLiveDistanceKm(payload.distanceMeters / 1000);
+        setLocationNotice(payload.error ?? "Unable to check your location.");
         setFeedback({
           type: "error",
           text: payload.error ?? "Unable to record transaction.",
@@ -252,6 +226,8 @@ export function HomeownerDashboardClient({
       }
 
       const affectedIds = payload.data.residentIds ?? [payload.data.residentId];
+      setLiveDistanceKm(payload.data.distanceKm);
+      setLocationNotice(LOCATION_MESSAGES.within);
       if (payload.data.action === "check_in") {
         setCheckedInIds((prev) => Array.from(new Set([...prev, ...affectedIds])));
       } else {
@@ -277,13 +253,11 @@ export function HomeownerDashboardClient({
   }
 
   const refName = context.referenceLocation?.name ?? "registered location";
-  const radiusKm = (context.referenceLocation?.allowedRadiusMeters ?? 50) / 1000;
+  const radiusKm = PRESENCE_RADIUS_METERS / 1000;
   const distanceDisplay =
     liveDistanceKm !== null
-      ? liveDistanceKm > radiusKm
-        ? `${formatDistanceKm(liveDistanceKm)} far away from ${refName}`
-        : `${formatDistanceKm(liveDistanceKm)} (At ${refName})`
-      : context.lastDistanceLabel;
+      ? `${(liveDistanceKm * 1000).toFixed(1)} m`
+      : "Waiting for location";
 
   // Show BOTH Check-In and Check-Out events clearly in Recent Activity
   const recentItems: Array<{
@@ -306,7 +280,7 @@ export function HomeownerDashboardClient({
     recentItems.push({
       id: `${l.id}-in`,
       title: l.snapshot_resident_name,
-      subtitle: `Checked in · ${inDistText}`,
+      subtitle: `Checked in · ${l.recording_method === "guard_assisted" ? "Guard device: " : ""}${inDistText}`,
       status: "checked_in",
       timestamp: l.check_in_at,
     });
@@ -322,7 +296,7 @@ export function HomeownerDashboardClient({
       recentItems.push({
         id: `${l.id}-out`,
         title: l.snapshot_resident_name,
-        subtitle: `Checked out · ${outDistText}`,
+        subtitle: `Checked out · ${l.check_out_recording_method === "guard_assisted" ? "Guard device: " : ""}${outDistText}`,
         status: "checked_out",
         timestamp: l.check_out_at,
       });
@@ -410,7 +384,7 @@ export function HomeownerDashboardClient({
               </span>
             </div>
             <p className="text-xs text-[#64748B]">
-              {context.referenceLocation?.name ?? "No reference location set"}
+              {context.referenceLocation?.name ?? "No reference location set"} · Allowed radius: {PRESENCE_RADIUS_METERS} m
             </p>
           </div>
 
@@ -617,11 +591,7 @@ export function HomeownerDashboardClient({
                   >
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
-                      {liveDistanceKm !== null
-                        ? liveDistanceKm > radiusKm
-                          ? `${formatDistanceKm(liveDistanceKm)} far away from ${refName}`
-                          : `${formatDistanceKm(liveDistanceKm)} (At ${refName})`
-                        : "Waiting for device location (required)"}
+                      {distanceDisplay}
                     </span>
                   </p>
                 </div>

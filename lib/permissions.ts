@@ -9,6 +9,7 @@ export type Permission =
   | "residents:read_sensitive"
   | "guests:manage"
   | "checkin:guard_assist"
+  | "occupancy:read"
   | "locations:manage"
   | "logbook:read"
   | "logbook:manual_entry"
@@ -33,6 +34,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
     "residents:read_sensitive",
     "guests:manage",
     "checkin:guard_assist",
+    "occupancy:read",
     "locations:manage",
     "logbook:read",
     "logbook:manual_entry",
@@ -50,6 +52,7 @@ const ROLE_PERMISSIONS: Record<UserRole, ReadonlySet<Permission>> = {
     "residents:read_basic",
     "guests:manage",
     "checkin:guard_assist",
+    "occupancy:read",
     "logbook:read",
     "logbook:manual_entry",
   ]),

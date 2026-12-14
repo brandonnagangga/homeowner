@@ -11,6 +11,8 @@ import {
   type PreviewResidentLogRow,
 } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
+import { PRESENCE_RADIUS_METERS } from "@/lib/geofence";
+import { residentAccountType, type ResidentAccountType } from "@/lib/occupancy";
 import {
   addValleyViewCoverSheet,
   styleDataWorksheet,
@@ -24,10 +26,12 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ServiceError } from "@/services/property.service";
 import { uuidSchema } from "@/validations/common";
 
+type ResidentLogWithPersonType<T> = T & { personType: ResidentAccountType | null };
+
 export interface LogbookOverviewData {
-  residentLogs: PreviewResidentLogRow[];
+  residentLogs: ResidentLogWithPersonType<PreviewResidentLogRow>[];
   guestLogs: PreviewGuestLogRow[];
-  historicalResidentLogs: PreviewHistoricalResidentLogRow[];
+  historicalResidentLogs: ResidentLogWithPersonType<PreviewHistoricalResidentLogRow>[];
   historicalGuestLogs: PreviewHistoricalGuestLogRow[];
   exportBatches: PreviewExportBatchRow[];
   importBatches: PreviewImportBatchRow[];
@@ -38,27 +42,32 @@ function isPreviewModeActive(): boolean {
   return !isSupabaseConfigured() && isSetupPreviewAllowed();
 }
 
+function withPersonType<T>(log: T, relationship: string | null | undefined): ResidentLogWithPersonType<T> {
+  return { ...log, personType: relationship?.trim() ? residentAccountType(relationship) : null };
+}
+
 export async function getLogbookOverview(): Promise<LogbookOverviewData> {
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
-    const activeLoc = store.locations.find((l) => l.status === "active");
+    const relationshipById = new Map(store.residents.map((row) => [row.id, row.relationship_to_owner]));
+    const relationshipByCode = new Map(store.residents.map((row) => [row.resident_code, row.relationship_to_owner]));
     return {
-      residentLogs: [...store.residentLogs],
+      residentLogs: store.residentLogs.map((log) => withPersonType(log, relationshipById.get(log.resident_id))),
       guestLogs: [...store.guestLogs],
-      historicalResidentLogs: [...store.historicalResidentLogs],
+      historicalResidentLogs: store.historicalResidentLogs.map((log) => withPersonType(log, relationshipByCode.get(log.original_resident_code))),
       historicalGuestLogs: [...store.historicalGuestLogs],
       exportBatches: [...store.exportBatches],
       importBatches: [...store.importBatches],
-      referenceRadiusMeters: activeLoc?.allowed_radius_meters ?? 50,
+      referenceRadiusMeters: PRESENCE_RADIUS_METERS,
     };
   }
 
   const supabase = await createServerSupabaseClient();
-  const [resLogs, gLogs, histRes, histGuest, expBatches, impBatches, activeLoc] =
+  const [resLogs, gLogs, histRes, histGuest, expBatches, impBatches] =
     await Promise.all([
       supabase
         .from("resident_logs")
-        .select("*")
+        .select("*, residents(relationship_to_owner)")
         .order("check_in_at", { ascending: false })
         .limit(200),
       supabase
@@ -86,24 +95,31 @@ export async function getLogbookOverview(): Promise<LogbookOverviewData> {
         .select("*")
         .order("created_at", { ascending: false })
         .limit(50),
-      supabase
-        .from("locations")
-        .select("allowed_radius_meters")
-        .eq("status", "active")
-        .limit(1)
-        .maybeSingle(),
     ]);
 
+  const historicalRows = (histRes.data ?? []) as PreviewHistoricalResidentLogRow[];
+  const historicalCodes = [...new Set(historicalRows.map((row) => row.original_resident_code))];
+  const relationshipByCode = new Map<string, string>();
+  if (historicalCodes.length) {
+    const { data: matchedResidents } = await supabase.from("residents")
+      .select("resident_code, relationship_to_owner").in("resident_code", historicalCodes);
+    for (const row of matchedResidents ?? []) {
+      relationshipByCode.set(row.resident_code, row.relationship_to_owner);
+    }
+  }
+
   return {
-    residentLogs: (resLogs.data ?? []) as PreviewResidentLogRow[],
+    residentLogs: (resLogs.data ?? []).map(({ residents, ...log }) => {
+      const resident = Array.isArray(residents) ? residents[0] : residents;
+      return withPersonType(log as PreviewResidentLogRow, resident?.relationship_to_owner);
+    }),
     guestLogs: (gLogs.data ?? []) as PreviewGuestLogRow[],
-    historicalResidentLogs: (histRes.data ??
-      []) as PreviewHistoricalResidentLogRow[],
+    historicalResidentLogs: historicalRows.map((log) => withPersonType(log, relationshipByCode.get(log.original_resident_code))),
     historicalGuestLogs: (histGuest.data ??
       []) as PreviewHistoricalGuestLogRow[],
     exportBatches: (expBatches.data ?? []) as PreviewExportBatchRow[],
     importBatches: (impBatches.data ?? []) as PreviewImportBatchRow[],
-    referenceRadiusMeters: Number(activeLoc.data?.allowed_radius_meters ?? 50),
+    referenceRadiusMeters: PRESENCE_RADIUS_METERS,
   };
 }
 
@@ -313,6 +329,10 @@ export async function generateWeeklyExcelExport(params: {
       { header: "Check-Out Transport", key: "checkOutTransport", width: 22 },
       { header: "Check-Out Vehicle", key: "checkOutVehicle", width: 28 },
       { header: "Accompanying Pets", key: "accompanyingPets", width: 32 },
+      { header: "Check-In Device ID", key: "inDeviceId", width: 38 },
+      { header: "Check-Out Device ID", key: "outDeviceId", width: 38 },
+      { header: "Check-Out Method", key: "outMethod", width: 22 },
+      { header: "Check-Out Recorded By", key: "outActor", width: 26 },
     ];
     for (const r of eligibleResidentLogs) {
       const checkInVehicleSummary = r.snapshot_check_in_vehicle_name
@@ -373,6 +393,10 @@ export async function generateWeeklyExcelExport(params: {
             ? "Guard-Assisted"
             : "Self-Service",
         guardName: sanitizeSpreadsheetCell(r.recorded_by_name ?? ""),
+        inDeviceId: r.check_in_device_id ?? "",
+        outDeviceId: r.check_out_device_id ?? "",
+        outMethod: r.check_out_recording_method ?? "",
+        outActor: sanitizeSpreadsheetCell(r.check_out_recorded_by_name ?? ""),
         checkInGroupId: r.check_in_group_id ?? "",
         checkOutGroupId: r.check_out_group_id ?? "",
         checkInTransport: sanitizeSpreadsheetCell(checkInTransportText),
@@ -418,6 +442,10 @@ export async function generateWeeklyExcelExport(params: {
       { header: "Check-Out Accuracy (m)", key: "outAcc", width: 18 },
       { header: "Recording Method", key: "recordingMethod", width: 18 },
       { header: "Guard Name", key: "guardName", width: 22 },
+      { header: "Check-In Device ID", key: "inDeviceId", width: 38 },
+      { header: "Check-Out Device ID", key: "outDeviceId", width: 38 },
+      { header: "Check-Out Method", key: "outMethod", width: 22 },
+      { header: "Check-Out Recorded By", key: "outActor", width: 26 },
     ];
     for (const g of eligibleGuestLogs) {
       guestSheet.addRow({
@@ -457,6 +485,10 @@ export async function generateWeeklyExcelExport(params: {
             ? "Guard-Assisted"
             : "Self-Service",
         guardName: sanitizeSpreadsheetCell(g.recorded_by_name ?? ""),
+        inDeviceId: g.check_in_device_id ?? "",
+        outDeviceId: g.check_out_device_id ?? "",
+        outMethod: g.check_out_recording_method ?? "",
+        outActor: sanitizeSpreadsheetCell(g.check_out_recorded_by_name ?? ""),
       });
     }
     styleDataWorksheet(guestSheet);
@@ -704,6 +736,16 @@ export async function deleteExportedBatchLogs(
   return { deletedCount, exportCode: batch.export_code };
 }
 
+function readRecordingMethod(cell: ExcelJS.CellValue): "self_service" | "guard_assisted" | null {
+  const value = String(cell ?? "").trim().toLowerCase().replace("-", "_");
+  return value === "self_service" || value === "guard_assisted" ? value : null;
+}
+
+function readDeviceId(cell: ExcelJS.CellValue): string | null {
+  const result = uuidSchema.safeParse(String(cell ?? "").trim());
+  return result.success ? result.data : null;
+}
+
 export async function importHistoricalExcelWorkbook(params: {
   fileName: string;
   buffer: Buffer;
@@ -820,6 +862,10 @@ export async function importHistoricalExcelWorkbook(params: {
     checkOutTransport: string | null;
     checkOutVehicle: string | null;
     accompanyingPets: string | null;
+    inDeviceId: string | null;
+    outDeviceId: string | null;
+    outMethod: "self_service" | "guard_assisted" | null;
+    outActor: string | null;
   }> = [];
 
   if (resSheet) {
@@ -861,6 +907,10 @@ export async function importHistoricalExcelWorkbook(params: {
         checkOutTransport: String(row.getCell(30).value ?? "").trim() || null,
         checkOutVehicle: String(row.getCell(31).value ?? "").trim() || null,
         accompanyingPets: String(row.getCell(32).value ?? "").trim() || null,
+        inDeviceId: readDeviceId(row.getCell(33).value),
+        outDeviceId: readDeviceId(row.getCell(34).value),
+        outMethod: readRecordingMethod(row.getCell(35).value),
+        outActor: String(row.getCell(36).value ?? "").trim() || null,
       });
     });
   }
@@ -892,6 +942,10 @@ export async function importHistoricalExcelWorkbook(params: {
     outLat: number | null;
     outLng: number | null;
     outAcc: number | null;
+    inDeviceId: string | null;
+    outDeviceId: string | null;
+    outMethod: "self_service" | "guard_assisted" | null;
+    outActor: string | null;
   }> = [];
 
   if (guestSheet) {
@@ -930,6 +984,10 @@ export async function importHistoricalExcelWorkbook(params: {
         outLat: toNullableNumber(row.getCell(25).value),
         outLng: toNullableNumber(row.getCell(26).value),
         outAcc: toNullableNumber(row.getCell(27).value),
+        inDeviceId: readDeviceId(row.getCell(30).value),
+        outDeviceId: readDeviceId(row.getCell(31).value),
+        outMethod: readRecordingMethod(row.getCell(32).value),
+        outActor: String(row.getCell(33).value ?? "").trim() || null,
       });
     });
   }
@@ -1037,6 +1095,10 @@ export async function importHistoricalExcelWorkbook(params: {
         check_out_longitude: r.outLng,
         check_out_distance_km: r.outDistKm,
         check_out_accuracy_meters: r.outAcc,
+        check_in_device_id: r.inDeviceId,
+        check_out_device_id: r.outDeviceId,
+        check_out_recording_method: r.outMethod,
+        check_out_recorded_by_name: r.outActor,
         check_out_location_availability: r.outAvail,
         original_reference_location: r.refLoc,
         check_in_group_id: r.checkInGroupId,
@@ -1095,6 +1157,10 @@ export async function importHistoricalExcelWorkbook(params: {
         check_out_longitude: g.outLng,
         check_out_distance_km: g.outDistKm,
         check_out_accuracy_meters: g.outAcc,
+        check_in_device_id: g.inDeviceId,
+        check_out_device_id: g.outDeviceId,
+        check_out_recording_method: g.outMethod,
+        check_out_recorded_by_name: g.outActor,
         check_out_location_availability: g.outAvail,
         original_reference_location: g.refLoc,
         duration_minutes: Math.max(0, g.duration),
@@ -1199,6 +1265,10 @@ export async function importHistoricalExcelWorkbook(params: {
       check_out_longitude: r.outLng,
       check_out_distance_km: r.outDistKm,
       check_out_accuracy_meters: r.outAcc,
+      check_in_device_id: r.inDeviceId,
+      check_out_device_id: r.outDeviceId,
+      check_out_recording_method: r.outMethod,
+      check_out_recorded_by_name: r.outActor,
       check_out_location_availability: r.outAvail,
       original_reference_location: r.refLoc,
       check_in_group_id: r.checkInGroupId,
@@ -1260,6 +1330,10 @@ export async function importHistoricalExcelWorkbook(params: {
       check_out_longitude: g.outLng,
       check_out_distance_km: g.outDistKm,
       check_out_accuracy_meters: g.outAcc,
+      check_in_device_id: g.inDeviceId,
+      check_out_device_id: g.outDeviceId,
+      check_out_recording_method: g.outMethod,
+      check_out_recorded_by_name: g.outActor,
       check_out_location_availability: g.outAvail,
       original_reference_location: g.refLoc,
       duration_minutes: Math.max(0, g.duration),

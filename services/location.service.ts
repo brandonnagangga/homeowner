@@ -5,6 +5,7 @@ import {
   type PreviewLocationRow,
 } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
+import { PRESENCE_RADIUS_METERS } from "@/lib/geofence";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { ServiceError } from "@/services/property.service";
 import type {
@@ -57,7 +58,7 @@ export async function createLocation(
       description: input.description || null,
       latitude: input.latitude,
       longitude: input.longitude,
-      allowed_radius_meters: input.allowedRadiusMeters,
+      allowed_radius_meters: PRESENCE_RADIUS_METERS,
       allowed_transaction_type: input.allowedTransactionType,
       status: "active",
       created_at: now,
@@ -85,7 +86,7 @@ export async function createLocation(
       description: input.description || null,
       latitude: input.latitude,
       longitude: input.longitude,
-      allowed_radius_meters: input.allowedRadiusMeters,
+      allowed_radius_meters: PRESENCE_RADIUS_METERS,
       allowed_transaction_type: input.allowedTransactionType,
       status: "active",
     })
@@ -115,7 +116,7 @@ export async function updateLocation(
     if (input.latitude !== undefined) target.latitude = input.latitude;
     if (input.longitude !== undefined) target.longitude = input.longitude;
     if (input.allowedRadiusMeters !== undefined) {
-      target.allowed_radius_meters = input.allowedRadiusMeters;
+      target.allowed_radius_meters = PRESENCE_RADIUS_METERS;
     }
     if (input.allowedTransactionType !== undefined) {
       target.allowed_transaction_type = input.allowedTransactionType;
@@ -143,7 +144,7 @@ export async function updateLocation(
   if (input.latitude !== undefined) payload.latitude = input.latitude;
   if (input.longitude !== undefined) payload.longitude = input.longitude;
   if (input.allowedRadiusMeters !== undefined) {
-    payload.allowed_radius_meters = input.allowedRadiusMeters;
+    payload.allowed_radius_meters = PRESENCE_RADIUS_METERS;
   }
   if (input.allowedTransactionType !== undefined) {
     payload.allowed_transaction_type = input.allowedTransactionType;

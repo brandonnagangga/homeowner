@@ -1,5 +1,7 @@
 "use client";
 
+import { PRESENCE_RADIUS_METERS } from "@/lib/geofence";
+
 import * as React from "react";
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
@@ -71,9 +73,7 @@ export function LocationsManager({
   const [longitude, setLongitude] = React.useState(
     initialActive?.longitude ?? 120.9842,
   );
-  const [allowedRadiusMeters, setAllowedRadiusMeters] = React.useState(
-    String(initialActive?.allowed_radius_meters ?? 50),
-  );
+
   const [allowedTransactionType, setAllowedTransactionType] = React.useState<
     "check_in" | "check_out" | "both"
   >(initialActive?.allowed_transaction_type ?? "both");
@@ -92,7 +92,7 @@ export function LocationsManager({
     setDescription(loc.description ?? "");
     setLatitude(loc.latitude);
     setLongitude(loc.longitude);
-    setAllowedRadiusMeters(String(loc.allowed_radius_meters));
+
     setAllowedTransactionType(loc.allowed_transaction_type);
     setShowForm(true);
   }
@@ -103,7 +103,7 @@ export function LocationsManager({
     setDescription("");
     setLatitude(activeLocation?.latitude ?? 14.5995);
     setLongitude(activeLocation?.longitude ?? 120.9842);
-    setAllowedRadiusMeters("50");
+
     setAllowedTransactionType("both");
     setShowForm(true);
   }
@@ -163,7 +163,7 @@ export function LocationsManager({
           description,
           latitude,
           longitude,
-          allowedRadiusMeters: Number(allowedRadiusMeters),
+          allowedRadiusMeters: PRESENCE_RADIUS_METERS,
           allowedTransactionType,
         }),
       });
@@ -229,7 +229,7 @@ export function LocationsManager({
             </p>
             {activeLocation ? (
               <p className="text-xs font-semibold text-[#374151]">
-                Radius: {activeLocation.allowed_radius_meters} m · Coordinates:{" "}
+                Allowed radius: {PRESENCE_RADIUS_METERS} m · Coordinates:{" "}
                 <span className="font-mono">
                   {activeLocation.latitude.toFixed(5)},{" "}
                   {activeLocation.longitude.toFixed(5)}
@@ -263,7 +263,7 @@ export function LocationsManager({
             <LeafletMapPicker
               latitude={latitude}
               longitude={longitude}
-              radiusMeters={Math.max(5, Number(allowedRadiusMeters) || 50)}
+              radiusMeters={PRESENCE_RADIUS_METERS}
               onSelectLocation={(lat, lng) => {
                 setLatitude(lat);
                 setLongitude(lng);
@@ -342,38 +342,7 @@ export function LocationsManager({
                 />
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <Label htmlFor="loc-radius" required>
-                    Reference Radius (Meters)
-                  </Label>
-                  <span className="text-xs font-medium text-[#15803D]">
-                    {Number(allowedRadiusMeters) || 50} m
-                  </span>
-                </div>
-                <div className="flex items-center gap-3">
-                  <input
-                    type="range"
-                    min={10}
-                    max={1000}
-                    step={10}
-                    value={Math.min(1000, Math.max(10, Number(allowedRadiusMeters) || 50))}
-                    onChange={(e) => setAllowedRadiusMeters(e.target.value)}
-                    aria-label="Adjust reference radius slider"
-                    className="h-2 flex-1 accent-[#15803D]"
-                  />
-                  <Input
-                    id="loc-radius"
-                    type="number"
-                    min={5}
-                    max={5000}
-                    value={allowedRadiusMeters}
-                    onChange={(e) => setAllowedRadiusMeters(e.target.value)}
-                    className="w-24"
-                    required
-                  />
-                </div>
-              </div>
+              <p className="text-sm text-muted-foreground">Allowed radius: {PRESENCE_RADIUS_METERS} m</p>
 
               <div className="flex flex-wrap items-center gap-2 sm:col-span-3">
                 <Button type="submit" disabled={saving}>
@@ -431,7 +400,7 @@ export function LocationsManager({
                   <TableCell className="font-mono text-xs text-[#64748B]">
                     {loc.latitude.toFixed(5)}, {loc.longitude.toFixed(5)}
                   </TableCell>
-                  <TableCell>{loc.allowed_radius_meters} m</TableCell>
+                  <TableCell>{PRESENCE_RADIUS_METERS} m</TableCell>
                   <TableCell className="capitalize">
                     {loc.allowed_transaction_type.replace("_", " ")}
                   </TableCell>

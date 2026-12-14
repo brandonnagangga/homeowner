@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table";
 import { PREVIEW_HOMEOWNER_ID, requireApprovedHomeowner } from "@/lib/auth";
 import { formatDistanceKm } from "@/lib/geo";
+import { residentAccountType } from "@/lib/occupancy";
 import { formatPhDateTime } from "@/lib/time";
 import { getHomeownerPortalContext } from "@/services/homeowner-portal.service";
 
@@ -24,6 +25,9 @@ export default async function HomeownerLogbookPage() {
   const context = await getHomeownerPortalContext(
     profile.homeowner_id ?? PREVIEW_HOMEOWNER_ID,
   );
+  const personTypes = new Map(context.residents.map((resident) => [
+    resident.id, residentAccountType(resident.relationship_to_owner),
+  ]));
 
   return (
     <div className="space-y-6">
@@ -56,6 +60,7 @@ export default async function HomeownerLogbookPage() {
                         <p className="text-sm font-bold text-[#111827]">
                           {l.snapshot_resident_name}
                         </p>
+                        <p className="text-xs font-medium text-[#4B5563]">{personTypes.get(l.resident_id) ?? "Type unavailable"}</p>
                         <p className="text-xs font-medium text-[#4B5563]">
                           {l.snapshot_reference_location ??
                             l.snapshot_check_in_location}
@@ -110,7 +115,7 @@ export default async function HomeownerLogbookPage() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Resident</TableHead>
+                      <TableHead>Person</TableHead>
                       <TableHead>Check-In (PHT)</TableHead>
                       <TableHead>Check-In Distance</TableHead>
                       <TableHead>Check-Out (PHT)</TableHead>
@@ -124,6 +129,7 @@ export default async function HomeownerLogbookPage() {
                       <TableRow key={l.id}>
                         <TableCell className="font-semibold">
                           {l.snapshot_resident_name}
+                          <div className="text-xs font-medium text-[#4B5563]">{personTypes.get(l.resident_id) ?? "Type unavailable"}</div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs font-medium text-[#15803D]">
                           {formatPhDateTime(l.check_in_at)}

@@ -50,3 +50,11 @@ Residents and guests do not need accounts, passwords, or mobile applications. Th
 - Run lint checks: `npm run lint`
 - Run the production build: `npm run build`
 - Run browser tests: `npm run test:e2e`
+
+## Check-in, check-out, and current occupants
+
+- The server uses the saved tagged location and accepts a distance of 100 meters or less. The browser asks for location access at each transaction. A reading must be at most 30 seconds old and accurate to 50 meters or less.
+- Guards use their own device during assisted transactions. The system records the device, time, accuracy, and distance. The guard's coordinates stay in the protected attendance record.
+- Guards and administrators can open **Currently Inside** to find active residents and guests. Administrators see all buildings. When a guard has building assignments, the list is limited to those buildings. Guards without assignments retain site-wide access.
+- For a guest entry, review the host's presence and follow the existing visitor admission policy. Check the **Logbook** for completed visits and their check-out times. Historical Excel imports do not add current occupants.
+- Apply the presence migration before enabling this version of the application. If the migration reports duplicate active guest visits, review them before applying it. Use a disposable database to run `psql -v ON_ERROR_STOP=1 -f tests/presence-database.sql` after applying the migrations.

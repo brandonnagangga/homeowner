@@ -4,6 +4,7 @@ import { getCurrentSessionProfile, PREVIEW_HOMEOWNER_ID } from "@/lib/auth";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { processHomeownerSelfCheckInOut } from "@/services/homeowner-portal.service";
 import { ServiceError } from "@/services/property.service";
+import { PresenceLocationError } from "@/services/presence-location.service";
 
 const selfCheckInSchema = z
   .object({
@@ -16,6 +17,7 @@ const selfCheckInSchema = z
       .optional(),
     transportOther: z.string().trim().max(100).optional(),
     vehicleId: z.string().uuid().nullable().optional(),
+    deviceId: z.string().uuid().optional(),
     coordinates: z
       .object({
         latitude: z.number().min(-90).max(90),
@@ -126,10 +128,18 @@ export async function POST(request: NextRequest) {
       vehicleId: parsed.data.vehicleId ?? null,
       action: parsed.data.action,
       coordinates: parsed.data.coordinates ?? null,
+      deviceId: parsed.data.deviceId,
+      actorId: context.profile.id,
       actorEmail: context.profile.email,
     });
     return NextResponse.json({ data: result });
   } catch (error) {
+    if (error instanceof PresenceLocationError) {
+      return NextResponse.json(
+        { error: error.message, distanceMeters: error.distanceMeters },
+        { status: error.statusCode },
+      );
+    }
     if (error instanceof ServiceError) {
       return NextResponse.json(
         { error: error.message },

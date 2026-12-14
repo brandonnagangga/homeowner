@@ -36,7 +36,8 @@ export function calculateHaversineDistanceMeters(
 
   const h =
     sinLat * sinLat + Math.cos(lat1) * Math.cos(lat2) * sinLon * sinLon;
-  const c = 2 * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
+  const boundedH = Math.max(0, Math.min(1, h));
+  const c = 2 * Math.atan2(Math.sqrt(boundedH), Math.sqrt(1 - boundedH));
   return EARTH_RADIUS_METERS * c;
 }
 

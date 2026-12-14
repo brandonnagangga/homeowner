@@ -5,6 +5,7 @@ import { Car, Loader2, PawPrint, User, Users, X } from "lucide-react";
 import type { LogbookRecordDetailsResponse } from "@/app/api/logbook/[id]/route";
 import { Badge } from "@/components/ui/badge";
 import { formatDistanceKm } from "@/lib/geo";
+import { residentAccountType } from "@/lib/occupancy";
 import { formatPhDateTime } from "@/lib/time";
 
 type DetailsTab = "details" | "profile" | "residents" | "pets" | "vehicles";
@@ -125,7 +126,7 @@ export function RecordDetailsModal({
                 <p className="text-xs font-medium text-[#4B5563]">
                   {log.snapshot_resident_code}
                   {data?.residentProfile?.relationshipToOwner
-                    ? ` · ${data.residentProfile.relationshipToOwner}`
+                    ? ` · ${residentAccountType(data.residentProfile.relationshipToOwner)}`
                     : ""}{" "}
                   · Building {log.snapshot_building_no} · Unit{" "}
                   {log.snapshot_unit_no}
