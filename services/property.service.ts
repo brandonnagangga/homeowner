@@ -85,6 +85,23 @@ export interface UnitDetailView {
     workAddress: string | null;
     status: RecordStatus;
   }>;
+  vehicles: Array<{
+    id: string;
+    homeownerId: string;
+    vehicleType: "Car" | "Motorcycle" | "SUV / Van" | "Bicycle / E-Bike" | "Other";
+    plateNumber: string;
+    makeModel: string | null;
+    color: string | null;
+  }>;
+  pets: Array<{
+    id: string;
+    homeownerId: string;
+    petName: string;
+    petType: "Dog" | "Cat" | "Bird" | "Other";
+    breed: string | null;
+    color: string | null;
+    notes: string | null;
+  }>;
   guestHistory: Array<{
     id: string;
     visitCode: string;
@@ -897,6 +914,35 @@ export async function getUnitDetails(
           workAddress: r.work_address,
           status: r.status,
         })),
+      vehicles: store.homeownerVehicles
+        .filter(
+          (v) =>
+            v.unit_id === unitId ||
+            (currentHomeowner && v.homeowner_id === currentHomeowner.id),
+        )
+        .map((v) => ({
+          id: v.id,
+          homeownerId: v.homeowner_id,
+          vehicleType: v.vehicle_type,
+          plateNumber: v.plate_number,
+          makeModel: v.make_model,
+          color: v.color,
+        })),
+      pets: store.homeownerPets
+        .filter(
+          (p) =>
+            p.unit_id === unitId ||
+            (currentHomeowner && p.homeowner_id === currentHomeowner.id),
+        )
+        .map((p) => ({
+          id: p.id,
+          homeownerId: p.homeowner_id,
+          petName: p.pet_name,
+          petType: p.pet_type,
+          breed: p.breed,
+          color: p.color,
+          notes: p.notes,
+        })),
       guestHistory: [],
       entryExitHistory: [],
     };
@@ -995,6 +1041,69 @@ export async function getUnitDetails(
   const owners = (ownersRes.data ?? []) as unknown as OwnerJoin[];
   const current = owners.find((o) => o.is_current && o.homeowners);
 
+  const unitOwnerIds = Array.from(
+    new Set(owners.map((o) => o.homeowner_id).filter(Boolean)),
+  );
+  const [unitVehiclesRes, ownerVehiclesRes, unitPetsRes, ownerPetsRes] =
+    await Promise.all([
+      supabase
+        .from("homeowner_vehicles")
+        .select("id, homeowner_id, vehicle_type, plate_number, make_model, color")
+        .eq("unit_id", unitId),
+      unitOwnerIds.length > 0
+        ? supabase
+            .from("homeowner_vehicles")
+            .select(
+              "id, homeowner_id, vehicle_type, plate_number, make_model, color",
+            )
+            .in("homeowner_id", unitOwnerIds)
+        : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+      supabase
+        .from("homeowner_pets")
+        .select("id, homeowner_id, pet_name, pet_type, breed, color, notes")
+        .eq("unit_id", unitId),
+      unitOwnerIds.length > 0
+        ? supabase
+            .from("homeowner_pets")
+            .select("id, homeowner_id, pet_name, pet_type, breed, color, notes")
+            .in("homeowner_id", unitOwnerIds)
+        : Promise.resolve({ data: [] as Array<Record<string, unknown>> }),
+    ]);
+
+  const vehicleMap = new Map<string, UnitDetailView["vehicles"][number]>();
+  for (const v of [
+    ...(unitVehiclesRes.data ?? []),
+    ...(ownerVehiclesRes.data ?? []),
+  ]) {
+    const id = String(v.id);
+    if (!vehicleMap.has(id)) {
+      vehicleMap.set(id, {
+        id,
+        homeownerId: String(v.homeowner_id),
+        vehicleType: v.vehicle_type as UnitDetailView["vehicles"][number]["vehicleType"],
+        plateNumber: String(v.plate_number),
+        makeModel: (v.make_model as string | null) ?? null,
+        color: (v.color as string | null) ?? null,
+      });
+    }
+  }
+
+  const petMap = new Map<string, UnitDetailView["pets"][number]>();
+  for (const p of [...(unitPetsRes.data ?? []), ...(ownerPetsRes.data ?? [])]) {
+    const id = String(p.id);
+    if (!petMap.has(id)) {
+      petMap.set(id, {
+        id,
+        homeownerId: String(p.homeowner_id),
+        petName: String(p.pet_name),
+        petType: p.pet_type as UnitDetailView["pets"][number]["petType"],
+        breed: (p.breed as string | null) ?? null,
+        color: (p.color as string | null) ?? null,
+        notes: (p.notes as string | null) ?? null,
+      });
+    }
+  }
+
   const entryExitHistory = [
     ...(resLogsRes.data ?? []).map((row) => ({
       id: row.id as string,
@@ -1073,6 +1182,8 @@ export async function getUnitDetails(
       workAddress: (r.work_address as string | null) ?? null,
       status: r.status as RecordStatus,
     })),
+    vehicles: Array.from(vehicleMap.values()),
+    pets: Array.from(petMap.values()),
     guestHistory: (visitsRes.data ?? []).map((v) => {
       const g = (v as unknown as {
         guests: {

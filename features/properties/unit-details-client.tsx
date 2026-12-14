@@ -7,8 +7,12 @@ import {
   ArrowLeft,
   BookOpen,
   Building2,
+  Car,
   Edit3,
   Home,
+  Loader2,
+  PawPrint,
+  Trash2,
   UserCheck,
   Users,
   X,
@@ -38,6 +42,18 @@ import type { UnitDetailView } from "@/services/property.service";
 import type { BuildingRow } from "@/types/database";
 
 type EditableResident = UnitDetailView["residents"][number];
+type EditableVehicle = UnitDetailView["vehicles"][number];
+type EditablePet = UnitDetailView["pets"][number];
+
+const VEHICLE_TYPES = [
+  "Car",
+  "Motorcycle",
+  "SUV / Van",
+  "Bicycle / E-Bike",
+  "Other",
+] as const;
+
+const PET_TYPES = ["Dog", "Cat", "Bird", "Other"] as const;
 
 export function UnitDetailsClient({
   details,
@@ -96,6 +112,144 @@ export function UnitDetailsClient({
   const [resPosition, setResPosition] = React.useState("");
   const [resWorkAddress, setResWorkAddress] = React.useState("");
   const [savingResident, setSavingResident] = React.useState(false);
+
+  // 4. Edit Vehicle Modal
+  const [editingVehicle, setEditingVehicle] =
+    React.useState<EditableVehicle | null>(null);
+  const [vehType, setVehType] =
+    React.useState<EditableVehicle["vehicleType"]>("Car");
+  const [vehPlate, setVehPlate] = React.useState("");
+  const [vehMakeModel, setVehMakeModel] = React.useState("");
+  const [vehColor, setVehColor] = React.useState("");
+  const [savingVehicle, setSavingVehicle] = React.useState(false);
+
+  // 5. Edit Pet Modal
+  const [editingPet, setEditingPet] = React.useState<EditablePet | null>(null);
+  const [petName, setPetName] = React.useState("");
+  const [petType, setPetType] = React.useState<EditablePet["petType"]>("Dog");
+  const [petBreed, setPetBreed] = React.useState("");
+  const [petColor, setPetColor] = React.useState("");
+  const [petNotes, setPetNotes] = React.useState("");
+  const [savingPet, setSavingPet] = React.useState(false);
+  const [deletingAssetId, setDeletingAssetId] = React.useState<string | null>(
+    null,
+  );
+
+  function openVehicleModal(vehicle: EditableVehicle) {
+    setEditingVehicle(vehicle);
+    setVehType(vehicle.vehicleType);
+    setVehPlate(vehicle.plateNumber);
+    setVehMakeModel(vehicle.makeModel ?? "");
+    setVehColor(vehicle.color ?? "");
+    setFeedback(null);
+  }
+
+  function openPetModal(pet: EditablePet) {
+    setEditingPet(pet);
+    setPetName(pet.petName);
+    setPetType(pet.petType);
+    setPetBreed(pet.breed ?? "");
+    setPetColor(pet.color ?? "");
+    setPetNotes(pet.notes ?? "");
+    setFeedback(null);
+  }
+
+  async function handleSaveVehicle(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingVehicle) return;
+    setSavingVehicle(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/units/${details.unit.id}/assets`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "vehicle",
+          assetId: editingVehicle.id,
+          vehicleType: vehType,
+          plateNumber: vehPlate.trim(),
+          makeModel: vehMakeModel.trim() || null,
+          color: vehColor.trim() || null,
+        }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to update vehicle.",
+        });
+        return;
+      }
+      setEditingVehicle(null);
+      setFeedback({ type: "success", text: "Vehicle information updated." });
+      router.refresh();
+    } finally {
+      setSavingVehicle(false);
+    }
+  }
+
+  async function handleSavePet(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!editingPet) return;
+    setSavingPet(true);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/units/${details.unit.id}/assets`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "pet",
+          assetId: editingPet.id,
+          petName: petName.trim(),
+          petType,
+          breed: petBreed.trim() || null,
+          color: petColor.trim() || null,
+          notes: petNotes.trim() || null,
+        }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to update pet.",
+        });
+        return;
+      }
+      setEditingPet(null);
+      setFeedback({ type: "success", text: "Pet information updated." });
+      router.refresh();
+    } finally {
+      setSavingPet(false);
+    }
+  }
+
+  async function handleDeleteAsset(kind: "vehicle" | "pet", assetId: string) {
+    if (deletingAssetId === assetId) return;
+    setDeletingAssetId(assetId);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/units/${details.unit.id}/assets`, {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ kind, assetId }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? `Unable to remove ${kind}.`,
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text: kind === "vehicle" ? "Vehicle removed." : "Pet removed.",
+      });
+      router.refresh();
+    } finally {
+      setDeletingAssetId(null);
+    }
+  }
 
   function openOwnerModal() {
     if (!details.currentOwner) return;
@@ -474,6 +628,159 @@ export function UnitDetailsClient({
           )}
         </CardContent>
       </Card>
+
+      {/* Registered Vehicles & Pets */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2 text-[#15803D]">
+              <Car className="h-5 w-5" />
+              <CardTitle>
+                Registered Vehicles ({details.vehicles.length})
+              </CardTitle>
+            </div>
+            <CardDescription>
+              Vehicles registered under this unit or homeowner.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className={details.vehicles.length > 0 ? "p-0" : ""}>
+            {details.vehicles.length === 0 ? (
+              <p className="text-sm text-[#64748B]">
+                No vehicles registered for this unit yet.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Vehicle</TableHead>
+                    <TableHead>Plate No.</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {details.vehicles.map((v) => (
+                    <TableRow key={v.id}>
+                      <TableCell>
+                        <div className="font-semibold text-[#111827]">
+                          {v.makeModel || v.vehicleType}
+                        </div>
+                        <div className="text-xs text-[#64748B]">
+                          {v.vehicleType}
+                          {v.color ? ` · ${v.color}` : ""}
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs font-semibold">
+                        {v.plateNumber}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => openVehicleModal(v)}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>Edit</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={deletingAssetId === v.id}
+                            onClick={() => handleDeleteAsset("vehicle", v.id)}
+                          >
+                            {deletingAssetId === v.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                            )}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-center gap-2 text-[#15803D]">
+              <PawPrint className="h-5 w-5" />
+              <CardTitle>Registered Pets ({details.pets.length})</CardTitle>
+            </div>
+            <CardDescription>
+              Pets registered under this unit or homeowner.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className={details.pets.length > 0 ? "p-0" : ""}>
+            {details.pets.length === 0 ? (
+              <p className="text-sm text-[#64748B]">
+                No pets registered for this unit yet.
+              </p>
+            ) : (
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Pet</TableHead>
+                    <TableHead>Type / Breed</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {details.pets.map((p) => (
+                    <TableRow key={p.id}>
+                      <TableCell>
+                        <div className="font-semibold text-[#111827]">
+                          {p.petName}
+                        </div>
+                        {p.color ? (
+                          <div className="text-xs text-[#64748B]">
+                            {p.color}
+                          </div>
+                        ) : null}
+                      </TableCell>
+                      <TableCell className="text-xs text-[#4B5563]">
+                        <div>{p.petType}</div>
+                        {p.breed ? <div>{p.breed}</div> : null}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => openPetModal(p)}
+                          >
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>Edit</span>
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            disabled={deletingAssetId === p.id}
+                            onClick={() => handleDeleteAsset("pet", p.id)}
+                          >
+                            {deletingAssetId === p.id ? (
+                              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                            ) : (
+                              <Trash2 className="h-3.5 w-3.5 text-[#DC2626]" />
+                            )}
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Guest History & Entry/Exit History */}
       <div className="grid gap-4 lg:grid-cols-2">
@@ -895,6 +1202,201 @@ export function UnitDetailsClient({
                 </Button>
                 <Button type="submit" disabled={savingResident}>
                   {savingResident ? "Saving..." : "Save Resident"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+      {/* Modal 4: Edit Vehicle */}
+      {editingVehicle ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-vehicle-detail-title"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
+              <h2
+                id="edit-vehicle-detail-title"
+                className="text-base font-bold text-[#111827]"
+              >
+                Edit Vehicle Information
+              </h2>
+              <button
+                type="button"
+                onClick={() => !savingVehicle && setEditingVehicle(null)}
+                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F5F8F6]"
+                aria-label="Close vehicle modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveVehicle} className="space-y-4 p-5">
+              <div className="space-y-1.5">
+                <Label htmlFor="veh-type" required>
+                  Vehicle Type
+                </Label>
+                <select
+                  id="veh-type"
+                  value={vehType}
+                  onChange={(e) =>
+                    setVehType(e.target.value as EditableVehicle["vehicleType"])
+                  }
+                  className="flex h-10 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937]"
+                >
+                  {VEHICLE_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="veh-plate" required>
+                  Plate Number
+                </Label>
+                <Input
+                  id="veh-plate"
+                  value={vehPlate}
+                  onChange={(e) => setVehPlate(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="veh-make">Make / Model</Label>
+                  <Input
+                    id="veh-make"
+                    placeholder="e.g., Toyota Vios"
+                    value={vehMakeModel}
+                    onChange={(e) => setVehMakeModel(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="veh-color">Color</Label>
+                  <Input
+                    id="veh-color"
+                    placeholder="e.g., Silver"
+                    value={vehColor}
+                    onChange={(e) => setVehColor(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={savingVehicle}
+                  onClick={() => setEditingVehicle(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingVehicle}>
+                  {savingVehicle ? "Saving..." : "Save Vehicle"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
+
+      {/* Modal 5: Edit Pet */}
+      {editingPet ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-pet-detail-title"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
+              <h2
+                id="edit-pet-detail-title"
+                className="text-base font-bold text-[#111827]"
+              >
+                Edit Pet Information
+              </h2>
+              <button
+                type="button"
+                onClick={() => !savingPet && setEditingPet(null)}
+                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F5F8F6]"
+                aria-label="Close pet modal"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSavePet} className="space-y-4 p-5">
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="pet-name" required>
+                    Pet Name
+                  </Label>
+                  <Input
+                    id="pet-name"
+                    value={petName}
+                    onChange={(e) => setPetName(e.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pet-type" required>
+                    Pet Type
+                  </Label>
+                  <select
+                    id="pet-type"
+                    value={petType}
+                    onChange={(e) =>
+                      setPetType(e.target.value as EditablePet["petType"])
+                    }
+                    className="flex h-10 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937]"
+                  >
+                    {PET_TYPES.map((t) => (
+                      <option key={t} value={t}>
+                        {t}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="pet-breed">Breed</Label>
+                  <Input
+                    id="pet-breed"
+                    value={petBreed}
+                    onChange={(e) => setPetBreed(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="pet-color">Color</Label>
+                  <Input
+                    id="pet-color"
+                    value={petColor}
+                    onChange={(e) => setPetColor(e.target.value)}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="pet-notes">Notes</Label>
+                <Input
+                  id="pet-notes"
+                  value={petNotes}
+                  onChange={(e) => setPetNotes(e.target.value)}
+                />
+              </div>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={savingPet}
+                  onClick={() => setEditingPet(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingPet}>
+                  {savingPet ? "Saving..." : "Save Pet"}
                 </Button>
               </div>
             </form>
