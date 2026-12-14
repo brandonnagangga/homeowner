@@ -1,0 +1,199 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 390" fill="none" role="img" aria-label="Valley View Township">
+  <defs>
+    <linearGradient id="vvf-sky-arc" x1="60" y1="80" x2="340" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0760A6" />
+      <stop offset="55%" stop-color="#1982C4" />
+      <stop offset="100%" stop-color="#3BA4DF" />
+    </linearGradient>
+    <linearGradient id="vvf-sun" x1="200" y1="44" x2="200" y2="150" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFB82E" />
+      <stop offset="100%" stop-color="#FFD45A" />
+    </linearGradient>
+    <linearGradient id="vvf-hill-light" x1="120" y1="70" x2="280" y2="170" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#439B4E" />
+      <stop offset="100%" stop-color="#2A7C42" />
+    </linearGradient>
+    <linearGradient id="vvf-hill-dark" x1="100" y1="105" x2="310" y2="185" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1E6B3A" />
+      <stop offset="100%" stop-color="#145630" />
+    </linearGradient>
+    <linearGradient id="vvf-leaf-dark" x1="40" y1="190" x2="350" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#135D33" />
+      <stop offset="100%" stop-color="#176939" />
+    </linearGradient>
+    <linearGradient id="vvf-leaf-mid" x1="90" y1="200" x2="320" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#53A334" />
+      <stop offset="100%" stop-color="#3B8931" />
+    </linearGradient>
+    <linearGradient id="vvf-leaf-bright" x1="220" y1="200" x2="375" y2="265" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#75B934" />
+      <stop offset="100%" stop-color="#87C43E" />
+    </linearGradient>
+    <clipPath id="vvf-emblem-clip">
+      <circle cx="200" cy="172" r="154" />
+    </clipPath>
+  </defs>
+
+  <path
+    d="M52 126 C78 46, 134 10, 200 10 C272 10, 326 52, 349 144 C343 136, 336 122, 328 106 C303 54, 256 26, 200 26 C140 26, 92 60, 62 117 Z"
+    fill="url(#vvf-sky-arc)"
+  />
+
+  <g clip-path="url(#vvf-emblem-clip)">
+    <circle cx="212" cy="96" r="48" fill="url(#vvf-sun)" />
+    <path
+      d="M270 72 C278 72, 282 76, 285 81 C289 76, 294 74, 301 75 C294 78, 289 80, 286 85 C283 84, 281 84, 279 85 C281 80, 276 76, 270 72 Z"
+      fill="#115287"
+    />
+    <path
+      d="M292 92 C297 92, 300 95, 302 98 C305 94, 309 92, 314 92 C309 95, 306 97, 303 101 C301 100, 299 100, 298 101 C299 97, 296 94, 292 92 Z"
+      fill="#115287"
+    />
+    <path
+      d="M36 142 C66 100, 108 74, 132 74 C154 74, 192 108, 224 126 C248 112, 266 94, 282 94 C302 94, 336 122, 366 148 L366 205 L36 205 Z"
+      fill="url(#vvf-hill-light)"
+    />
+    <path
+      d="M36 154 C68 124, 104 102, 128 102 C152 102, 182 128, 208 140 C236 126, 258 118, 278 122 C304 128, 338 148, 366 164 L366 210 L36 210 Z"
+      fill="url(#vvf-hill-dark)"
+    />
+    <rect x="210" y="168" width="26" height="34" fill="#DDDCD6" />
+    <rect x="210" y="165" width="26" height="4" fill="#AEB5BA" />
+    <rect x="215" y="174" width="6" height="7" fill="#5A6670" />
+    <rect x="225" y="174" width="6" height="7" fill="#5A6670" />
+    <polygon points="154,142 184,138 184,204 154,204" fill="#E9E7E0" />
+    <polygon points="184,138 202,146 202,204 184,204" fill="#F4F3EE" />
+    <polygon points="152,141 184,136 204,145 204,149 184,141 152,145" fill="#AEB5BA" />
+    <rect x="174" y="142" width="10" height="62" fill="#C9A87C" />
+    <rect x="160" y="150" width="8" height="10" fill="#4F5A64" />
+    <rect x="160" y="165" width="8" height="10" fill="#4F5A64" />
+    <rect x="188" y="152" width="7" height="10" fill="#4F5A64" />
+    <rect x="188" y="167" width="7" height="10" fill="#4F5A64" />
+    <polygon points="196,154 214,151 214,204 196,204" fill="#E6E4DD" />
+    <polygon points="214,151 226,156 226,204 214,204" fill="#F2F1EC" />
+    <rect x="208" y="153" width="6" height="51" fill="#C9A87C" />
+    <rect x="200" y="160" width="5" height="8" fill="#58646E" />
+    <rect x="217" y="161" width="5" height="8" fill="#58646E" />
+    <polygon points="236,154 252,148 252,204 236,204" fill="#F4F3EE" />
+    <polygon points="252,148 282,155 282,204 252,204" fill="#E7E5DE" />
+    <polygon points="234,153 252,146 284,154 284,158 252,151 234,157" fill="#AEB5BA" />
+    <rect x="252" y="151" width="10" height="53" fill="#C9A87C" />
+    <rect x="240" y="159" width="7" height="9" fill="#4F5A64" />
+    <rect x="240" y="173" width="7" height="9" fill="#4F5A64" />
+    <rect x="266" y="160" width="8" height="9" fill="#4F5A64" />
+    <rect x="266" y="174" width="8" height="9" fill="#4F5A64" />
+    <polygon points="52,126 122,108 122,206 52,206" fill="#E7E5DE" />
+    <polygon points="122,108 164,124 164,206 122,206" fill="#F7F6F2" />
+    <polygon points="50,124 122,104 167,122 167,128 122,111 50,130" fill="#B2B9BE" />
+    <polygon points="104,114 122,109 122,206 104,206" fill="#C9A87C" />
+    <polygon points="146,119 158,124 158,206 146,206" fill="#C9A87C" />
+    <rect x="64" y="135" width="10" height="15" fill="#49545E" />
+    <rect x="78" y="132" width="14" height="16" fill="#49545E" />
+    <rect x="96" y="128" width="6" height="16" fill="#49545E" />
+    <rect x="108" y="125" width="9" height="17" fill="#49545E" />
+    <rect x="108" y="149" width="9" height="17" fill="#49545E" />
+    <polygon points="129,128 142,132 142,150 129,146" fill="#49545E" />
+    <polygon points="129,154 142,158 142,176 129,172" fill="#49545E" />
+    <polygon points="274,138 308,122 308,210 274,210" fill="#F7F6F2" />
+    <polygon points="308,122 362,142 362,210 308,210" fill="#E6E4DD" />
+    <polygon points="271,136 308,118 365,140 365,146 308,125 271,142" fill="#B2B9BE" />
+    <polygon points="276,138 286,133 286,210 276,210" fill="#C9A87C" />
+    <polygon points="308,125 324,131 324,210 308,210" fill="#C9A87C" />
+    <polygon points="291,142 303,138 303,157 291,161" fill="#49545E" />
+    <polygon points="291,167 303,163 303,182 291,186" fill="#49545E" />
+    <polygon points="291,191 303,187 303,205 291,208" fill="#49545E" />
+    <rect x="313" y="142" width="8" height="14" fill="#49545E" />
+    <rect x="313" y="162" width="8" height="14" fill="#49545E" />
+    <rect x="331" y="149" width="9" height="11" fill="#9BA3AA" />
+    <rect x="344" y="154" width="8" height="11" fill="#9BA3AA" />
+    <circle cx="82" cy="176" r="22" fill="#6BB339" />
+    <circle cx="62" cy="186" r="15" fill="#7AC043" />
+    <circle cx="102" cy="184" r="16" fill="#68AF38" />
+    <circle cx="84" cy="188" r="19" fill="#237A3E" />
+    <circle cx="66" cy="196" r="13" fill="#186434" />
+    <circle cx="100" cy="195" r="13" fill="#186434" />
+    <path d="M81 218 L81 196 M81 206 L70 197 M81 204 L94 196" stroke="#114C29" stroke-width="4" stroke-linecap="round" />
+    <circle cx="128" cy="198" r="12" fill="#5DA837" />
+    <circle cx="142" cy="200" r="11" fill="#2A7F3F" />
+    <circle cx="134" cy="204" r="11" fill="#196635" />
+    <circle cx="176" cy="195" r="11" fill="#6FB63B" />
+    <circle cx="187" cy="198" r="10" fill="#2D8340" />
+    <circle cx="212" cy="198" r="9" fill="#257A3D" />
+    <circle cx="238" cy="196" r="11" fill="#2A7F3F" />
+    <circle cx="262" cy="200" r="11" fill="#63AC37" />
+    <circle cx="336" cy="182" r="20" fill="#77BE3F" />
+    <circle cx="316" cy="192" r="15" fill="#67AF38" />
+    <circle cx="354" cy="194" r="14" fill="#68B038" />
+    <circle cx="336" cy="194" r="18" fill="#1E743B" />
+    <circle cx="318" cy="202" r="12" fill="#145D31" />
+    <circle cx="350" cy="203" r="12" fill="#145D31" />
+    <path d="M335 220 L335 200 M335 209 L323 200 M335 208 L347 200" stroke="#114C29" stroke-width="4" stroke-linecap="round" />
+    <path d="M74 226 C140 192, 260 192, 326 226 L326 260 L74 260 Z" fill="#82BD3B" />
+    <path d="M88 240 C145 200, 255 200, 312 240 L312 292 L88 292 Z" fill="#FFFFFF" />
+  </g>
+
+  <circle cx="176" cy="212" r="9.5" fill="#145931" />
+  <path
+    d="M140 208 C158 214, 169 224, 177 235 C183 226, 190 218, 200 214 C190 227, 184 242, 182 260 L166 252 C164 234, 155 219, 140 208 Z"
+    fill="#145931"
+  />
+  <circle cx="228" cy="218" r="9" fill="#145931" />
+  <path
+    d="M261 214 C245 220, 236 229, 229 240 C223 231, 217 224, 208 221 C217 233, 222 248, 224 266 L239 258 C241 240, 249 225, 261 214 Z"
+    fill="#145931"
+  />
+  <circle cx="203" cy="238" r="6.5" fill="#70B134" />
+  <path
+    d="M185 237 C194 242, 199 248, 203 255 C207 248, 212 242, 221 238 C214 247, 210 258, 209 271 L197 271 C196 258, 192 247, 185 237 Z"
+    fill="#70B134"
+  />
+
+  <path
+    d="M24 202 C62 199, 86 220, 108 248 C134 280, 174 294, 218 296 C140 306, 62 274, 24 202 Z"
+    fill="url(#vvf-leaf-dark)"
+  />
+  <path
+    d="M84 218 C118 228, 154 252, 192 272 C218 286, 244 292, 262 292 C202 302, 128 280, 84 218 Z"
+    fill="url(#vvf-leaf-mid)"
+  />
+  <path
+    d="M214 274 C244 246, 286 214, 348 208 C312 248, 268 274, 214 274 Z"
+    fill="#64AF35"
+  />
+  <path
+    d="M294 264 C324 234, 348 208, 378 206 C362 238, 332 256, 294 264 Z"
+    fill="url(#vvf-leaf-bright)"
+  />
+  <path
+    d="M206 276 C256 284, 308 272, 354 242 C322 284, 264 300, 206 276 Z"
+    fill="#135D33"
+  />
+
+  <!-- Wordmark -->
+  <text
+    x="200"
+    y="344"
+    text-anchor="middle"
+    fill="#0D542B"
+    font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    font-size="44"
+    font-weight="800"
+    letter-spacing="1.5"
+  >
+    VALLEY VIEW
+  </text>
+  <line x1="36" y1="369" x2="88" y2="369" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round" />
+  <text
+    x="200"
+    y="376"
+    text-anchor="middle"
+    fill="#6B7280"
+    font-family="system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
+    font-size="22"
+    font-weight="500"
+    letter-spacing="9"
+  >
+    TOWNSHIP
+  </text>
+  <line x1="312" y1="369" x2="364" y2="369" stroke="#6B7280" stroke-width="2.5" stroke-linecap="round" />
+</svg>

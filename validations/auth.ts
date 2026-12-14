@@ -47,7 +47,7 @@ export const verifyEmailOtpSchema = z.object({
   token: z
     .string()
     .trim()
-    .regex(/^\d{6}$/, "Enter the 6-digit verification code."),
+    .regex(/^\d{6,8}$/, "Enter the verification code sent to your email."),
 });
 
 export const resendOtpSchema = z.object({

@@ -6,12 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
-  Building2,
   CheckCircle2,
   Loader2,
   MailCheck,
   RefreshCw,
 } from "lucide-react";
+import { BrandLogoFull } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -47,7 +47,7 @@ function VerifyEmailContent() {
   }, [cooldown]);
 
   function handleCodeChange(value: string) {
-    const digitsOnly = value.replace(/\D/g, "").slice(0, 6);
+    const digitsOnly = value.replace(/\D/g, "").slice(0, 8);
     setCode(digitsOnly);
   }
 
@@ -59,8 +59,8 @@ function VerifyEmailContent() {
       setErrorMessage("Enter your registered email address.");
       return;
     }
-    if (code.length !== 6) {
-      setErrorMessage("Enter the 6-digit verification code.");
+    if (code.length < 6 || code.length > 8) {
+      setErrorMessage("Enter the verification code sent to your email.");
       return;
     }
 
@@ -136,18 +136,8 @@ function VerifyEmailContent() {
         <PagePreloader label="Opening Resident Information Setup..." fullScreen />
       ) : null}
 
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#15803D] text-white">
-          <Building2 className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="text-lg font-bold leading-tight text-[#111827]">
-            Resident Portal
-          </p>
-          <p className="text-xs font-medium text-[#4B5563]">
-            Email Verification
-          </p>
-        </div>
+      <div className="mb-5 flex flex-col items-center">
+        <BrandLogoFull className="h-28 w-auto" />
       </div>
 
       <Card className="w-full max-w-md">
@@ -190,30 +180,32 @@ function VerifyEmailContent() {
 
             <div className="space-y-1.5">
               <Label htmlFor="verify-code" required>
-                6-Digit Verification Code
+                Verification Code
               </Label>
               <Input
                 id="verify-code"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
-                pattern="[0-9]{6}"
-                maxLength={6}
-                placeholder="000000"
+                pattern="[0-9]{6,8}"
+                maxLength={8}
+                placeholder="Enter code"
                 value={code}
                 onChange={(e) => handleCodeChange(e.target.value)}
                 onPaste={(e) => {
                   e.preventDefault();
                   handleCodeChange(e.clipboardData.getData("text"));
                 }}
-                className="h-14 text-center font-mono text-2xl font-bold tracking-[0.5em]"
+                className="h-14 text-center font-mono text-2xl font-bold tracking-[0.3em]"
                 required
               />
             </div>
 
             <Button
               type="submit"
-              disabled={submitting || redirecting || code.length !== 6}
+              disabled={
+                submitting || redirecting || code.length < 6 || code.length > 8
+              }
               className="w-full"
             >
               {submitting || redirecting ? (

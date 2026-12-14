@@ -18,17 +18,20 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "Resident Portal — Check-In and Check-Out Monitoring System",
+  title: "Valley View Township — Resident & Guest Portal",
   description:
     "Mobile-first resident and guest check-in and check-out monitoring system with self-service location tracking and guard-assisted entry.",
   manifest: "/manifest.webmanifest",
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Resident Portal",
+    title: "Valley View Portal",
   },
   icons: {
-    icon: "/icons/icon-192.png",
+    icon: [
+      { url: "/valley-view-mark.svg", type: "image/svg+xml" },
+      { url: "/icons/icon-192.png", type: "image/png" },
+    ],
     apple: "/icons/icon-192.png",
   },
 };

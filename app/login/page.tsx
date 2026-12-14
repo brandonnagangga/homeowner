@@ -3,11 +3,12 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertCircle, Building2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 import {
   isTurnstileClientEnabled,
   TurnstileWidget,
 } from "@/components/auth/turnstile-widget";
+import { BrandLogoFull } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
 import { PagePreloader } from "@/components/ui/preloader";
 import {
@@ -100,18 +101,8 @@ export default function LoginPage() {
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F5F8F6] px-4 py-10">
       {redirecting ? <PagePreloader label="Signing you in..." fullScreen /> : null}
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#15803D] text-white">
-          <Building2 className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="text-lg font-semibold leading-tight text-[#1F2937]">
-            Resident Portal
-          </p>
-          <p className="text-xs text-[#64748B]">
-            Check-In and Check-Out Monitoring System
-          </p>
-        </div>
+      <div className="mb-5 flex flex-col items-center">
+        <BrandLogoFull className="h-32 w-auto" />
       </div>
 
       <Card className="w-full max-w-md">

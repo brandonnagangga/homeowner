@@ -1,8 +1,8 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
-import { Building2 } from "lucide-react";
 import { SignOutButton } from "@/components/auth/sign-out-button";
 import { AppShell } from "@/components/layout/app-shell";
+import { BrandLogoMark } from "@/components/ui/brand-logo";
 import { Skeleton } from "@/components/ui/skeleton";
 import { requireHomeownerForSetup } from "@/lib/auth";
 
@@ -20,12 +20,10 @@ async function HomeownerLayoutContent({
       <div className="min-h-screen bg-[#F5F8F6] text-[#1F2937]">
         <header className="sticky top-0 z-30 flex h-16 items-center justify-between border-b border-[#E5E7EB] bg-white px-4 sm:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#15803D] text-white">
-              <Building2 className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <BrandLogoMark className="h-10 w-auto shrink-0" />
             <div className="leading-tight">
-              <span className="block text-base font-bold tracking-tight text-[#111827]">
-                Resident Portal
+              <span className="block text-sm font-extrabold tracking-tight text-[#0D542B]">
+                Valley View Township
               </span>
               <span className="block text-xs font-semibold text-[#15803D]">
                 Account Setup

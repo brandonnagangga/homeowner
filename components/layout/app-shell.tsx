@@ -24,6 +24,7 @@ import { SelfChangePasswordDialog } from "@/components/accounts/self-change-pass
 import { NotificationBell } from "@/components/layout/notification-bell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { BrandLogoMark } from "@/components/ui/brand-logo";
 import { PagePreloader } from "@/components/ui/preloader";
 import { hasPermission } from "@/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -164,20 +165,18 @@ export function AppShell({
             href={brandHref}
             className="flex items-center gap-3 overflow-hidden"
           >
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#15803D] text-white">
-              <Building2 className="h-5 w-5" aria-hidden="true" />
-            </div>
+            <BrandLogoMark className="h-10 w-auto shrink-0" />
             {!desktopCollapsed ? (
               <div className="leading-tight">
-                <span className="block text-base font-bold tracking-tight text-[#111827]">
-                  {userRole === "admin"
-                    ? "Admin"
-                    : userRole === "staff"
-                      ? "Guard"
-                      : "Resident"}
+                <span className="block text-sm font-extrabold tracking-tight text-[#0D542B]">
+                  Valley View
                 </span>
-                <span className="block text-xs font-bold text-[#15803D]">
-                  Portal
+                <span className="block text-[11px] font-bold text-[#15803D]">
+                  {userRole === "admin"
+                    ? "Admin Portal"
+                    : userRole === "staff"
+                      ? "Guard Portal"
+                      : "Resident Portal"}
                 </span>
               </div>
             ) : null}

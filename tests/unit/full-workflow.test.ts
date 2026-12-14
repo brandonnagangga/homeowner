@@ -104,11 +104,18 @@ describe("Direct homeowner registration, 6-digit OTP, and password recovery sche
     expect(mismatch.success).toBe(false);
   });
 
-  it("validates 6-digit numeric email verification codes and password recovery", () => {
+  it("validates 6-to-8 digit numeric email verification codes and password recovery", () => {
     expect(
       verifyEmailOtpSchema.safeParse({
         email: "resident@example.com",
         token: "123456",
+      }).success,
+    ).toBe(true);
+
+    expect(
+      verifyEmailOtpSchema.safeParse({
+        email: "resident@example.com",
+        token: "12345678",
       }).success,
     ).toBe(true);
 

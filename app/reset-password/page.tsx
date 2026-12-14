@@ -6,12 +6,12 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
-  Building2,
   Eye,
   EyeOff,
   KeyRound,
   Loader2,
 } from "lucide-react";
+import { BrandLogoFull } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -76,18 +76,8 @@ export default function ResetPasswordPage() {
 
   return (
     <div className="flex min-h-screen flex-col items-center justify-center bg-[#F5F8F6] px-4 py-10">
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#15803D] text-white">
-          <Building2 className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="text-lg font-bold leading-tight text-[#111827]">
-            Resident Portal
-          </p>
-          <p className="text-xs font-medium text-[#4B5563]">
-            Set New Password
-          </p>
-        </div>
+      <div className="mb-5 flex flex-col items-center">
+        <BrandLogoFull className="h-28 w-auto" />
       </div>
 
       <Card className="w-full max-w-md">

@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   ArrowLeft,
-  Building2,
   Eye,
   EyeOff,
   Loader2,
   ShieldCheck,
   UserPlus,
 } from "lucide-react";
+import { BrandLogoFull } from "@/components/ui/brand-logo";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -95,26 +95,16 @@ export default function RegisterPage() {
         <PagePreloader label="Sending verification code..." fullScreen />
       ) : null}
 
-      <div className="mb-6 flex items-center gap-3">
-        <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-[#15803D] text-white">
-          <Building2 className="h-6 w-6" aria-hidden="true" />
-        </div>
-        <div>
-          <p className="text-lg font-bold leading-tight text-[#111827]">
-            Resident Portal
-          </p>
-          <p className="text-xs font-medium text-[#4B5563]">
-            Check-In and Check-Out Monitoring System
-          </p>
-        </div>
+      <div className="mb-5 flex flex-col items-center">
+        <BrandLogoFull className="h-32 w-auto" />
       </div>
 
       <Card className="w-full max-w-md">
         <CardHeader>
           <CardTitle className="text-xl">Create Homeowner Account</CardTitle>
           <CardDescription>
-            Register with any valid email address. We will send a 6-digit code
-            to verify your email.
+            Register with any valid email address. We will send a verification
+            code to your email.
           </CardDescription>
         </CardHeader>
 
