@@ -52,6 +52,10 @@ export interface UnitDetailView {
   currentOwner: {
     homeownerId: string;
     homeownerCode: string;
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    suffix: string | null;
     fullName: string;
     mobileNumber: string | null;
     email: string | null;
@@ -68,8 +72,17 @@ export interface UnitDetailView {
   residents: Array<{
     id: string;
     residentCode: string;
+    firstName: string;
+    middleName: string | null;
+    lastName: string;
+    suffix: string | null;
     fullName: string;
     relationshipToOwner: string;
+    mobileNumber: string | null;
+    email: string | null;
+    companyName: string | null;
+    position: string | null;
+    workAddress: string | null;
     status: RecordStatus;
   }>;
   guestHistory: Array<{
@@ -845,6 +858,10 @@ export async function getUnitDetails(
           ? {
               homeownerId: currentHomeowner.id,
               homeownerCode: currentHomeowner.homeowner_code,
+              firstName: currentHomeowner.first_name,
+              middleName: currentHomeowner.middle_name,
+              lastName: currentHomeowner.last_name,
+              suffix: currentHomeowner.suffix,
               fullName: formatPersonFullName(currentHomeowner),
               mobileNumber: currentHomeowner.mobile_number,
               email: currentHomeowner.email,
@@ -862,7 +879,24 @@ export async function getUnitDetails(
           isCurrent: link.is_current,
         };
       }),
-      residents: [],
+      residents: store.residents
+        .filter((r) => r.unit_id === unitId)
+        .map((r) => ({
+          id: r.id,
+          residentCode: r.resident_code,
+          firstName: r.first_name,
+          middleName: r.middle_name,
+          lastName: r.last_name,
+          suffix: r.suffix,
+          fullName: formatPersonFullName(r),
+          relationshipToOwner: r.relationship_to_owner,
+          mobileNumber: r.mobile_number,
+          email: r.email,
+          companyName: r.company_name,
+          position: r.position,
+          workAddress: r.work_address,
+          status: r.status,
+        })),
       guestHistory: [],
       entryExitHistory: [],
     };
@@ -903,7 +937,7 @@ export async function getUnitDetails(
       supabase
         .from("residents")
         .select(
-          "id, resident_code, first_name, middle_name, last_name, suffix, relationship_to_owner, status",
+          "id, resident_code, first_name, middle_name, last_name, suffix, relationship_to_owner, mobile_number, email, company_name, position, work_address, status",
         )
         .eq("unit_id", unitId)
         .order("last_name"),
@@ -998,6 +1032,10 @@ export async function getUnitDetails(
         ? {
             homeownerId: current.homeowner_id,
             homeownerCode: current.homeowners.homeowner_code,
+            firstName: current.homeowners.first_name,
+            middleName: current.homeowners.middle_name,
+            lastName: current.homeowners.last_name,
+            suffix: current.homeowners.suffix,
             fullName: formatPersonFullName(current.homeowners),
             mobileNumber: current.homeowners.mobile_number,
             email: current.homeowners.email,
@@ -1017,6 +1055,10 @@ export async function getUnitDetails(
     residents: (residentsRes.data ?? []).map((r) => ({
       id: r.id as string,
       residentCode: r.resident_code as string,
+      firstName: r.first_name as string,
+      middleName: (r.middle_name as string | null) ?? null,
+      lastName: r.last_name as string,
+      suffix: (r.suffix as string | null) ?? null,
       fullName: formatPersonFullName({
         first_name: r.first_name as string,
         middle_name: r.middle_name as string | null,
@@ -1024,6 +1066,11 @@ export async function getUnitDetails(
         suffix: r.suffix as string | null,
       }),
       relationshipToOwner: r.relationship_to_owner as string,
+      mobileNumber: (r.mobile_number as string | null) ?? null,
+      email: (r.email as string | null) ?? null,
+      companyName: (r.company_name as string | null) ?? null,
+      position: (r.position as string | null) ?? null,
+      workAddress: (r.work_address as string | null) ?? null,
       status: r.status as RecordStatus,
     })),
     guestHistory: (visitsRes.data ?? []).map((v) => {

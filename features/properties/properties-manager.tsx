@@ -8,7 +8,6 @@ import {
   Building2,
   DoorOpen,
   Edit3,
-  ExternalLink,
   Plus,
   RotateCcw,
   Search,
@@ -193,14 +192,6 @@ export function PropertiesManager({
     const activeBuildings = buildings.filter((b) => b.status === "active");
     setUnitBuildingId(activeBuildings[0]?.id ?? buildings[0]?.id ?? "");
     setUnitNo("");
-    setShowUnitForm(true);
-    setFeedback(null);
-  }
-
-  function openEditUnitForm(unit: UnitListItem) {
-    setEditingUnitId(unit.id);
-    setUnitBuildingId(unit.building_id);
-    setUnitNo(unit.unit_no);
     setShowUnitForm(true);
     setFeedback(null);
   }
@@ -802,18 +793,9 @@ export function PropertiesManager({
                       <div className="inline-flex flex-wrap justify-end gap-1.5">
                         <Button asChild size="sm" variant="secondary">
                           <Link href={`/properties/units/${u.id}`}>
-                            <ExternalLink className="h-3.5 w-3.5" />
-                            <span>Details</span>
+                            <Edit3 className="h-3.5 w-3.5" />
+                            <span>Edit Details</span>
                           </Link>
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          onClick={() => openEditUnitForm(u)}
-                        >
-                          <Edit3 className="h-3.5 w-3.5" />
-                          <span>Edit</span>
                         </Button>
                         <Button
                           type="button"
