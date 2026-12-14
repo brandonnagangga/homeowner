@@ -23,6 +23,9 @@ const toggleStaffSchema = z.object({
   id: z.string().uuid(),
   isActive: z.boolean().optional(),
   propertyVerificationStatus: z.enum(["verified", "not_verified"]).optional(),
+  fullName: z.string().trim().min(2, "Enter full name.").max(120).optional(),
+  requestedBuildingNo: z.string().trim().max(40).optional().nullable(),
+  requestedUnitNo: z.string().trim().max(40).optional().nullable(),
 });
 
 export async function GET() {
@@ -257,6 +260,30 @@ export async function PATCH(request: NextRequest) {
         created_at: nowIso,
       });
     }
+    if (parsed.data.fullName !== undefined) {
+      target.full_name = parsed.data.fullName;
+    }
+    if (parsed.data.requestedBuildingNo !== undefined) {
+      target.requested_building_no = parsed.data.requestedBuildingNo || null;
+    }
+    if (parsed.data.requestedUnitNo !== undefined) {
+      target.requested_unit_no = parsed.data.requestedUnitNo || null;
+    }
+    if (
+      parsed.data.fullName !== undefined ||
+      parsed.data.requestedBuildingNo !== undefined ||
+      parsed.data.requestedUnitNo !== undefined
+    ) {
+      store.auditLogs.unshift({
+        id: crypto.randomUUID(),
+        actor_email: auth.context.profile.email,
+        action: "Account Details Corrected",
+        entity_type: "profile",
+        entity_id: target.id,
+        reason: `${target.full_name} (Bldg ${target.requested_building_no ?? "—"} · Unit ${target.requested_unit_no ?? "—"})`,
+        created_at: nowIso,
+      });
+    }
     return NextResponse.json({ data: target });
   }
 
@@ -274,11 +301,22 @@ export async function PATCH(request: NextRequest) {
     updates.property_verified_at =
       parsed.data.propertyVerificationStatus === "verified" ? nowIso : null;
   }
+  if (parsed.data.fullName !== undefined) {
+    updates.full_name = parsed.data.fullName;
+  }
+  if (parsed.data.requestedBuildingNo !== undefined) {
+    updates.requested_building_no = parsed.data.requestedBuildingNo || null;
+  }
+  if (parsed.data.requestedUnitNo !== undefined) {
+    updates.requested_unit_no = parsed.data.requestedUnitNo || null;
+  }
 
-  const { error } = await supabase
+  const { data: updatedProfile, error } = await supabase
     .from("profiles")
     .update(updates)
-    .eq("id", parsed.data.id);
+    .eq("id", parsed.data.id)
+    .select("homeowner_id")
+    .maybeSingle();
 
   if (error) {
     return NextResponse.json(
@@ -287,14 +325,29 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
+  // Sync corrected name onto linked homeowner record when applicable
+  if (parsed.data.fullName && updatedProfile?.homeowner_id) {
+    const parts = parsed.data.fullName.trim().split(/\s+/);
+    const firstName = parts[0] ?? parsed.data.fullName;
+    const lastName = parts.length > 1 ? parts.slice(1).join(" ") : parts[0];
+    await supabase
+      .from("homeowners")
+      .update({ first_name: firstName, last_name: lastName })
+      .eq("id", updatedProfile.homeowner_id);
+  }
+
   await supabase.from("audit_logs").insert({
     actor_email: auth.context.profile.email,
     action:
-      parsed.data.propertyVerificationStatus !== undefined
-        ? "Property Verification Updated"
-        : parsed.data.isActive
-          ? "Account Restored"
-          : "Account Suspended",
+      parsed.data.fullName !== undefined ||
+      parsed.data.requestedBuildingNo !== undefined ||
+      parsed.data.requestedUnitNo !== undefined
+        ? "Account Details Corrected"
+        : parsed.data.propertyVerificationStatus !== undefined
+          ? "Property Verification Updated"
+          : parsed.data.isActive
+            ? "Account Restored"
+            : "Account Suspended",
     entity_type: "profile",
     entity_id: parsed.data.id,
     reason: JSON.stringify(updates),

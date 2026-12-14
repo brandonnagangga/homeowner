@@ -55,6 +55,14 @@ export function LogbookManager({
     React.useState<HistorySubTab>("resident");
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [sortBy, setSortBy] = React.useState<
+    | "check_in_desc"
+    | "check_in_asc"
+    | "check_out_desc"
+    | "name_asc"
+    | "unit_asc"
+    | "duration_desc"
+  >("check_in_desc");
   const [selectedLogId, setSelectedLogId] = React.useState<string | null>(null);
 
   // Weekly Export panel
@@ -230,27 +238,81 @@ export function LogbookManager({
     }
   }
 
-  const filteredResidentLogs = initialData.residentLogs.filter((l) => {
-    if (statusFilter !== "all" && l.entry_status !== statusFilter) return false;
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      return `${l.snapshot_resident_code} ${l.snapshot_resident_name} ${l.snapshot_building_no} ${l.snapshot_unit_no}`
-        .toLowerCase()
-        .includes(q);
-    }
-    return true;
-  });
+  const filteredResidentLogs = initialData.residentLogs
+    .filter((l) => {
+      if (statusFilter !== "all" && l.entry_status !== statusFilter)
+        return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return `${l.snapshot_resident_code} ${l.snapshot_resident_name} ${l.snapshot_building_no} ${l.snapshot_unit_no}`
+          .toLowerCase()
+          .includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "check_in_asc")
+        return a.check_in_at.localeCompare(b.check_in_at);
+      if (sortBy === "check_out_desc")
+        return (b.check_out_at ?? "").localeCompare(a.check_out_at ?? "");
+      if (sortBy === "name_asc")
+        return a.snapshot_resident_name.localeCompare(b.snapshot_resident_name);
+      if (sortBy === "unit_asc") {
+        const uCmp = a.snapshot_unit_no.localeCompare(
+          b.snapshot_unit_no,
+          undefined,
+          { numeric: true, sensitivity: "base" },
+        );
+        return uCmp !== 0
+          ? uCmp
+          : a.snapshot_building_no.localeCompare(
+              b.snapshot_building_no,
+              undefined,
+              { numeric: true, sensitivity: "base" },
+            );
+      }
+      if (sortBy === "duration_desc")
+        return (b.duration_minutes ?? -1) - (a.duration_minutes ?? -1);
+      return b.check_in_at.localeCompare(a.check_in_at);
+    });
 
-  const filteredGuestLogs = initialData.guestLogs.filter((l) => {
-    if (statusFilter !== "all" && l.entry_status !== statusFilter) return false;
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      return `${l.snapshot_guest_name} ${l.snapshot_host_resident_name} ${l.snapshot_building_no} ${l.snapshot_unit_no} ${l.snapshot_purpose_of_visit}`
-        .toLowerCase()
-        .includes(q);
-    }
-    return true;
-  });
+  const filteredGuestLogs = initialData.guestLogs
+    .filter((l) => {
+      if (statusFilter !== "all" && l.entry_status !== statusFilter)
+        return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return `${l.snapshot_guest_name} ${l.snapshot_host_resident_name} ${l.snapshot_building_no} ${l.snapshot_unit_no} ${l.snapshot_purpose_of_visit}`
+          .toLowerCase()
+          .includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (sortBy === "check_in_asc")
+        return a.check_in_at.localeCompare(b.check_in_at);
+      if (sortBy === "check_out_desc")
+        return (b.check_out_at ?? "").localeCompare(a.check_out_at ?? "");
+      if (sortBy === "name_asc")
+        return a.snapshot_guest_name.localeCompare(b.snapshot_guest_name);
+      if (sortBy === "unit_asc") {
+        const uCmp = a.snapshot_unit_no.localeCompare(
+          b.snapshot_unit_no,
+          undefined,
+          { numeric: true, sensitivity: "base" },
+        );
+        return uCmp !== 0
+          ? uCmp
+          : a.snapshot_building_no.localeCompare(
+              b.snapshot_building_no,
+              undefined,
+              { numeric: true, sensitivity: "base" },
+            );
+      }
+      if (sortBy === "duration_desc")
+        return (b.duration_minutes ?? -1) - (a.duration_minutes ?? -1);
+      return b.check_in_at.localeCompare(a.check_in_at);
+    });
 
   return (
     <div className="space-y-5">
@@ -513,11 +575,35 @@ export function LogbookManager({
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by entry status"
               className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm"
             >
               <option value="all">All Entry Statuses</option>
               <option value="checked_in">Checked In</option>
               <option value="checked_out">Checked Out</option>
+            </select>
+            <select
+              value={sortBy}
+              onChange={(e) =>
+                setSortBy(
+                  e.target.value as
+                    | "check_in_desc"
+                    | "check_in_asc"
+                    | "check_out_desc"
+                    | "name_asc"
+                    | "unit_asc"
+                    | "duration_desc",
+                )
+              }
+              aria-label="Sort logbook records"
+              className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#1F2937]"
+            >
+              <option value="check_in_desc">Sort: Latest Check-In</option>
+              <option value="check_in_asc">Sort: Oldest Check-In</option>
+              <option value="check_out_desc">Sort: Latest Check-Out</option>
+              <option value="name_asc">Sort: Name (A–Z)</option>
+              <option value="unit_asc">Sort: Unit No. (Low → High)</option>
+              <option value="duration_desc">Sort: Time Inside (Longest)</option>
             </select>
           </CardContent>
         </Card>

@@ -12,6 +12,10 @@ import {
 } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
 import {
+  addValleyViewCoverSheet,
+  styleDataWorksheet,
+} from "@/lib/excel-branding";
+import {
   sanitizeSpreadsheetCell,
   signExportManifest,
   verifyExportManifest,
@@ -185,10 +189,28 @@ export async function generateWeeklyExcelExport(params: {
   const manifestHash = signExportManifest(canonicalPayload);
 
   const workbook = new ExcelJS.Workbook();
-  workbook.creator = "Resident Portal";
+  workbook.creator = "Valley View Township Portal";
   workbook.created = new Date();
 
-  // Worksheet 1: Export Information
+  // Branded Cover Sheet with Valley View Township Logo & Green Theme
+  addValleyViewCoverSheet(workbook, {
+    title: "Weekly Logbook Export",
+    subtitle: `Period: ${startDate} to ${endDate} · Scope: ${scope.toUpperCase()}`,
+    summaryRows: [
+      { label: "Export Code", value: exportCode },
+      { label: "Association", value: associationIdentifier },
+      { label: "Date Range", value: `${startDate} to ${endDate}` },
+      { label: "Resident Records", value: eligibleResidentLogs.length },
+      { label: "Guest Records", value: eligibleGuestLogs.length },
+      {
+        label: "Total Exported Logs",
+        value: eligibleResidentLogs.length + eligibleGuestLogs.length,
+      },
+      { label: "Exported By", value: actorEmail },
+    ],
+  });
+
+  // Worksheet 1: Export Information (kept row-1 header intact for HMAC import compatibility)
   const infoSheet = workbook.addWorksheet("Export Information");
   infoSheet.columns = [
     { header: "Field", key: "field", width: 28 },
@@ -206,6 +228,7 @@ export async function generateWeeklyExcelExport(params: {
     { field: "Exported By", value: sanitizeSpreadsheetCell(actorEmail) },
     { field: "Data Integrity Signature", value: manifestHash },
   ]);
+  styleDataWorksheet(infoSheet);
 
   // Load accompanying pets summary for exported resident logs
   const petsByLogId = new Map<string, string>();
@@ -349,6 +372,7 @@ export async function generateWeeklyExcelExport(params: {
         accompanyingPets: sanitizeSpreadsheetCell(petsByLogId.get(r.id) ?? ""),
       });
     }
+    styleDataWorksheet(resSheet);
   }
 
   // Worksheet 3: Guest Logs
@@ -425,6 +449,7 @@ export async function generateWeeklyExcelExport(params: {
         guardName: sanitizeSpreadsheetCell(g.recorded_by_name ?? ""),
       });
     }
+    styleDataWorksheet(guestSheet);
   }
 
   const arrayBuffer = await workbook.xlsx.writeBuffer();

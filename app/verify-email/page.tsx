@@ -248,6 +248,16 @@ function VerifyEmailContent() {
                 <span>Change Email</span>
               </Link>
             </div>
+
+            <div className="border-t border-[#E5E7EB] pt-3 text-center text-xs text-[#64748B]">
+              Already verified?{" "}
+              <Link
+                href="/login"
+                className="font-semibold text-[#15803D] hover:underline"
+              >
+                Back to Sign In
+              </Link>
+            </div>
           </form>
         </CardContent>
       </Card>

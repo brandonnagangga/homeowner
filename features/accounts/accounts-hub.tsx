@@ -3,13 +3,17 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
+  Ban,
   Building2,
   CheckCircle2,
+  Edit3,
   Eye,
   EyeOff,
   KeyRound,
+  Search,
   ShieldCheck,
   Users,
+  X,
 } from "lucide-react";
 import {
   ChangePasswordDialog,
@@ -61,10 +65,14 @@ export function AccountsHub({
   initialResidents: ResidentListItem[];
 }) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = React.useState<"directory" | "guard">(
-    "directory",
-  );
+  const [activeTab, setActiveTab] = React.useState<
+    "directory" | "suspended" | "guard"
+  >("directory");
   const [accounts, setAccounts] = React.useState(initialAccounts);
+  const [accountSearch, setAccountSearch] = React.useState("");
+  const [accountFilter, setAccountFilter] = React.useState<
+    "all" | "same_unit" | "unverified_email" | "unverified_property"
+  >("all");
 
   // Create Guard / Admin Account form
   const [guardName, setGuardName] = React.useState("");
@@ -80,6 +88,58 @@ export function AccountsHub({
   } | null>(null);
   const [passwordTarget, setPasswordTarget] =
     React.useState<PasswordTargetAccount | null>(null);
+  const [editTarget, setEditTarget] = React.useState<AccountSummaryRow | null>(
+    null,
+  );
+  const [editFullName, setEditFullName] = React.useState("");
+  const [editBuildingNo, setEditBuildingNo] = React.useState("");
+  const [editUnitNo, setEditUnitNo] = React.useState("");
+  const [savingEdit, setSavingEdit] = React.useState(false);
+
+  function openEditModal(account: AccountSummaryRow) {
+    setEditTarget(account);
+    setEditFullName(account.full_name);
+    setEditBuildingNo(account.requested_building_no ?? "");
+    setEditUnitNo(account.requested_unit_no ?? "");
+    setFeedback(null);
+  }
+
+  async function handleSaveAccountEdit(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    if (!editTarget) return;
+    setSavingEdit(true);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: editTarget.id,
+          fullName: editFullName.trim(),
+          requestedBuildingNo: editBuildingNo.trim() || null,
+          requestedUnitNo: editUnitNo.trim() || null,
+        }),
+      });
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to update account details.",
+        });
+        return;
+      }
+      setEditTarget(null);
+      setFeedback({
+        type: "success",
+        text: `Updated account details for ${editFullName.trim()}.`,
+      });
+      await refreshAccounts();
+    } finally {
+      setSavingEdit(false);
+    }
+  }
 
   async function refreshAccounts() {
     const res = await fetch("/api/staff");
@@ -181,16 +241,76 @@ export function AccountsHub({
     await refreshAccounts();
   }
 
+  const activeAccounts = accounts.filter((a) => a.is_active);
+  const suspendedAccounts = accounts.filter((a) => !a.is_active);
+
+  // Detect accounts sharing the same Building + Unit (e.g., duplicate registrations or multiple residents in one unit)
+  const unitKeyFor = (acc: AccountSummaryRow): string | null => {
+    const b = acc.requested_building_no?.trim().toLowerCase();
+    const u = acc.requested_unit_no?.trim().toLowerCase();
+    if (!b && !u) return null;
+    return `${b ?? ""}::${u ?? ""}`;
+  };
+
+  const activeUnitCounts = new Map<string, number>();
+  for (const acc of activeAccounts) {
+    const key = unitKeyFor(acc);
+    if (!key) continue;
+    activeUnitCounts.set(key, (activeUnitCounts.get(key) ?? 0) + 1);
+  }
+
+  const sharedUnitAccountsCount = activeAccounts.filter((acc) => {
+    const key = unitKeyFor(acc);
+    return key !== null && (activeUnitCounts.get(key) ?? 0) > 1;
+  }).length;
+
+  const baseList =
+    activeTab === "suspended" ? suspendedAccounts : activeAccounts;
+
+  const displayedAccounts = baseList
+    .filter((acc) => {
+      if (accountFilter === "same_unit") {
+        const key = unitKeyFor(acc);
+        if (!key || (activeUnitCounts.get(key) ?? 0) <= 1) return false;
+      } else if (accountFilter === "unverified_email") {
+        if (acc.role !== "homeowner" || Boolean(acc.email_verified_at)) {
+          return false;
+        }
+      } else if (accountFilter === "unverified_property") {
+        if (
+          acc.role !== "homeowner" ||
+          acc.property_verification_status === "verified"
+        ) {
+          return false;
+        }
+      }
+      if (accountSearch.trim()) {
+        const q = accountSearch.trim().toLowerCase();
+        return `${acc.full_name} ${acc.email} ${acc.requested_building_no ?? ""} ${acc.requested_unit_no ?? ""} ${acc.role}`
+          .toLowerCase()
+          .includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (accountFilter === "same_unit") {
+        const ka = unitKeyFor(a) ?? "";
+        const kb = unitKeyFor(b) ?? "";
+        return ka.localeCompare(kb, undefined, { numeric: true });
+      }
+      return 0;
+    });
+
   return (
     <div className="space-y-6">
       <PageHeaderHelp
         title="Accounts"
-        helpText="Monitor self-registered homeowner accounts, verify property details, suspend or restore accounts, change passwords, or create Guard accounts."
+        helpText="Monitor self-registered homeowner accounts, filter accounts sharing the same unit, verify property details, review suspended accounts, change passwords, or create Guard accounts."
       />
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
 
-      {/* 2 Clean Tabs */}
+      {/* 3 Clean Tabs */}
       <div className="inline-flex flex-wrap gap-1.5 rounded-xl border border-[#D1D5DB] bg-white p-1.5">
         <button
           type="button"
@@ -202,7 +322,19 @@ export function AccountsHub({
           }`}
         >
           <Users className="h-4 w-4 shrink-0" />
-          <span>Registered Accounts ({accounts.length})</span>
+          <span>Registered Accounts ({activeAccounts.length})</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab("suspended")}
+          className={`flex min-h-[44px] items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm font-bold transition-colors ${
+            activeTab === "suspended"
+              ? "bg-[#15803D] text-white"
+              : "text-[#111827] hover:bg-[#F5F8F6]"
+          }`}
+        >
+          <Ban className="h-4 w-4 shrink-0" />
+          <span>Suspended Accounts ({suspendedAccounts.length})</span>
         </button>
         <button
           type="button"
@@ -218,25 +350,91 @@ export function AccountsHub({
         </button>
       </div>
 
-      {/* TAB 1: Accounts Directory + Residents */}
-      {activeTab === "directory" ? (
+      {/* TAB 1 & TAB 2: Active or Suspended Accounts */}
+      {activeTab === "directory" || activeTab === "suspended" ? (
         <div className="space-y-6">
           <Card>
-            <CardHeader>
-              <CardTitle>Registered Accounts ({accounts.length})</CardTitle>
-              <CardDescription>
-                Homeowners register directly at /register and verify their email
-                address. Email verification is separate from property
-                verification.
-              </CardDescription>
+            <CardHeader className="space-y-3">
+              <div>
+                <CardTitle>
+                  {activeTab === "suspended"
+                    ? `Suspended Accounts (${displayedAccounts.length})`
+                    : `Registered Accounts (${displayedAccounts.length})`}
+                </CardTitle>
+                <CardDescription>
+                  {activeTab === "suspended"
+                    ? "Suspended accounts cannot sign in until an administrator restores them."
+                    : "Homeowners register directly at /register and verify their email address. Use the Same Unit filter to review multiple accounts registered to the same unit."}
+                </CardDescription>
+              </div>
+              <div className="flex flex-col gap-2.5 sm:flex-row">
+                <div className="relative flex-1">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#64748B]"
+                    aria-hidden="true"
+                  />
+                  <Input
+                    value={accountSearch}
+                    onChange={(e) => setAccountSearch(e.target.value)}
+                    placeholder="Search name, email, building, or unit..."
+                    className="pl-9"
+                    aria-label="Search accounts"
+                  />
+                </div>
+                {activeTab === "directory" ? (
+                  <select
+                    value={accountFilter}
+                    onChange={(e) =>
+                      setAccountFilter(
+                        e.target.value as
+                          | "all"
+                          | "same_unit"
+                          | "unverified_email"
+                          | "unverified_property",
+                      )
+                    }
+                    aria-label="Filter accounts"
+                    className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#1F2937]"
+                  >
+                    <option value="all">All Active Accounts</option>
+                    <option value="same_unit">
+                      Same Unit / Shared Unit ({sharedUnitAccountsCount})
+                    </option>
+                    <option value="unverified_email">Unverified Email</option>
+                    <option value="unverified_property">
+                      Unverified Property
+                    </option>
+                  </select>
+                ) : null}
+              </div>
             </CardHeader>
             <CardContent className="p-0">
+              {displayedAccounts.length === 0 ? (
+                <div className="p-6">
+                  <EmptyState
+                    icon={activeTab === "suspended" ? Ban : Users}
+                    title={
+                      activeTab === "suspended"
+                        ? "No suspended accounts"
+                        : "No matching accounts"
+                    }
+                    description={
+                      activeTab === "suspended"
+                        ? "Suspended accounts will appear here so they stay separated from active accounts."
+                        : "Try clearing your search or changing the filter."
+                    }
+                  />
+                </div>
+              ) : (
+                <>
               {/* Mobile Cards */}
               <div className="divide-y divide-[#E5E7EB] md:hidden">
-                {accounts.map((acc) => {
+                {displayedAccounts.map((acc) => {
                   const isEmailVerified = Boolean(acc.email_verified_at);
                   const isPropVerified =
                     acc.property_verification_status === "verified";
+                  const uKey = unitKeyFor(acc);
+                  const sharedCount = uKey ? (activeUnitCounts.get(uKey) ?? 0) : 0;
                   return (
                     <div key={acc.id} className="space-y-2.5 p-4">
                       <div className="flex items-start justify-between gap-2">
@@ -253,6 +451,11 @@ export function AccountsHub({
                               Building {acc.requested_building_no ?? "—"} · Unit{" "}
                               {acc.requested_unit_no ?? "—"}
                             </p>
+                          ) : null}
+                          {sharedCount > 1 && acc.is_active ? (
+                            <Badge variant="warning" className="mt-1">
+                              Shared Unit · {sharedCount} accounts
+                            </Badge>
                           ) : null}
                         </div>
                         <Badge variant={acc.is_active ? "success" : "error"}>
@@ -302,6 +505,15 @@ export function AccountsHub({
                           type="button"
                           size="sm"
                           variant="secondary"
+                          onClick={() => openEditModal(acc)}
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          <span>Edit</span>
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
                           onClick={() => setPasswordTarget(acc)}
                         >
                           <KeyRound className="h-3.5 w-3.5" />
@@ -336,10 +548,14 @@ export function AccountsHub({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {accounts.map((acc) => {
+                    {displayedAccounts.map((acc) => {
                       const isEmailVerified = Boolean(acc.email_verified_at);
                       const isPropVerified =
                         acc.property_verification_status === "verified";
+                      const uKey = unitKeyFor(acc);
+                      const sharedCount = uKey
+                        ? (activeUnitCounts.get(uKey) ?? 0)
+                        : 0;
                       return (
                         <TableRow key={acc.id}>
                           <TableCell>
@@ -356,9 +572,16 @@ export function AccountsHub({
                             ) : null}
                           </TableCell>
                           <TableCell className="whitespace-nowrap text-xs font-medium">
-                            {acc.requested_building_no || acc.requested_unit_no
-                              ? `Bldg ${acc.requested_building_no ?? "—"} · Unit ${acc.requested_unit_no ?? "—"}`
-                              : "—"}
+                            <div>
+                              {acc.requested_building_no || acc.requested_unit_no
+                                ? `Bldg ${acc.requested_building_no ?? "—"} · Unit ${acc.requested_unit_no ?? "—"}`
+                                : "—"}
+                            </div>
+                            {sharedCount > 1 && acc.is_active ? (
+                              <Badge variant="warning" className="mt-1">
+                                Shared Unit ({sharedCount})
+                              </Badge>
+                            ) : null}
                           </TableCell>
                           <TableCell>
                             <Badge variant="neutral" className="capitalize">
@@ -419,6 +642,15 @@ export function AccountsHub({
                                 type="button"
                                 size="sm"
                                 variant="secondary"
+                                onClick={() => openEditModal(acc)}
+                              >
+                                <Edit3 className="h-3.5 w-3.5" />
+                                <span>Edit</span>
+                              </Button>
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
                                 onClick={() => setPasswordTarget(acc)}
                               >
                                 <KeyRound className="h-3.5 w-3.5" />
@@ -440,6 +672,8 @@ export function AccountsHub({
                   </TableBody>
                 </Table>
               </div>
+                </>
+              )}
             </CardContent>
           </Card>
 
@@ -618,6 +852,89 @@ export function AccountsHub({
           setFeedback({ type: "success", text: message })
         }
       />
+
+      {/* Admin Edit Homeowner / Account Details Modal */}
+      {editTarget ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-account-modal-title"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-xl">
+            <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-4">
+              <div>
+                <h2
+                  id="edit-account-modal-title"
+                  className="text-base font-bold text-[#111827]"
+                >
+                  Edit Account Details
+                </h2>
+                <p className="text-xs font-medium text-[#64748B]">
+                  {editTarget.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !savingEdit && setEditTarget(null)}
+                disabled={savingEdit}
+                aria-label="Close edit account modal"
+                className="flex h-8 w-8 items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F5F8F6] hover:text-[#111827]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveAccountEdit} className="space-y-4 p-5">
+              <div className="space-y-1.5">
+                <Label htmlFor="edit-acc-name" required>
+                  Full Name
+                </Label>
+                <Input
+                  id="edit-acc-name"
+                  value={editFullName}
+                  onChange={(e) => setEditFullName(e.target.value)}
+                  required
+                />
+              </div>
+              {editTarget.role === "homeowner" ? (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-acc-bldg">Building No.</Label>
+                    <Input
+                      id="edit-acc-bldg"
+                      placeholder="e.g., 1"
+                      value={editBuildingNo}
+                      onChange={(e) => setEditBuildingNo(e.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label htmlFor="edit-acc-unit">Unit No.</Label>
+                    <Input
+                      id="edit-acc-unit"
+                      placeholder="e.g., 207"
+                      value={editUnitNo}
+                      onChange={(e) => setEditUnitNo(e.target.value)}
+                    />
+                  </div>
+                </div>
+              ) : null}
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={savingEdit}
+                  onClick={() => setEditTarget(null)}
+                >
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={savingEdit}>
+                  {savingEdit ? "Saving..." : "Save Changes"}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

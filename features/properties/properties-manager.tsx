@@ -12,7 +12,6 @@ import {
   Plus,
   RotateCcw,
   Search,
-  UserPlus,
   X,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -43,23 +42,27 @@ export interface PropertiesManagerProps {
   initialHomeowners: HomeownerListItem[];
 }
 
-type ActiveTab = "buildings" | "units";
+type ActiveTab = "buildings" | "units" | "archived";
+type UnitSortOrder = "unit_asc" | "unit_desc" | "building_asc" | "owner_asc";
+
+function naturalCompare(a: string, b: string): number {
+  return a.localeCompare(b, undefined, { numeric: true, sensitivity: "base" });
+}
 
 export function PropertiesManager({
   initialBuildings,
   initialUnits,
-  initialHomeowners,
 }: PropertiesManagerProps) {
   const router = useRouter();
   const [activeTab, setActiveTab] = React.useState<ActiveTab>("buildings");
   const [buildings, setBuildings] = React.useState(initialBuildings);
   const [units, setUnits] = React.useState(initialUnits);
-  const [homeowners] = React.useState(initialHomeowners);
 
   // Filters
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [buildingFilter, setBuildingFilter] = React.useState("all");
+  const [unitSort, setUnitSort] = React.useState<UnitSortOrder>("unit_asc");
 
   // Feedback
   const [feedback, setFeedback] = React.useState<{
@@ -83,13 +86,6 @@ export function PropertiesManager({
   const [unitBuildingId, setUnitBuildingId] = React.useState("");
   const [unitNo, setUnitNo] = React.useState("");
   const [savingUnit, setSavingUnit] = React.useState(false);
-
-  // Assign homeowner form state
-  const [assigningUnit, setAssigningUnit] = React.useState<UnitListItem | null>(
-    null,
-  );
-  const [selectedHomeownerId, setSelectedHomeownerId] = React.useState("");
-  const [savingAssignment, setSavingAssignment] = React.useState(false);
 
   async function refreshData() {
     const [bRes, uRes] = await Promise.all([
@@ -273,66 +269,74 @@ export function PropertiesManager({
     await refreshData();
   }
 
-  async function handleAssignOwner(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!assigningUnit || !selectedHomeownerId) return;
-    setSavingAssignment(true);
-    setFeedback(null);
+  const activeBuildings = buildings.filter((b) => b.status !== "archived");
+  const archivedBuildings = buildings.filter((b) => b.status === "archived");
+  const activeUnits = units.filter((u) => u.status !== "archived");
+  const archivedUnits = units.filter((u) => u.status === "archived");
+  const archivedCount = archivedBuildings.length + archivedUnits.length;
 
-    try {
-      const response = await fetch(`/api/units/${assigningUnit.id}/owner`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ homeownerId: selectedHomeownerId }),
-      });
-      const payload = (await response.json()) as { error?: string };
-
-      if (!response.ok) {
-        setFeedback({
-          type: "error",
-          text: payload.error ?? "Unable to assign homeowner.",
-        });
-        return;
+  const filteredBuildings = activeBuildings
+    .filter((b) => {
+      if (statusFilter !== "all" && b.status !== statusFilter) return false;
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return `${b.building_code} ${b.building_no} ${b.building_name ?? ""}`
+          .toLowerCase()
+          .includes(q);
       }
+      return true;
+    })
+    .sort((a, b) => naturalCompare(a.building_no, b.building_no));
 
-      setAssigningUnit(null);
-      setSelectedHomeownerId("");
-      setFeedback({
-        type: "success",
-        text: "Registered homeowner assigned to unit.",
-      });
-      await refreshData();
-    } catch {
-      setFeedback({ type: "error", text: "Network error. Try again." });
-    } finally {
-      setSavingAssignment(false);
-    }
-  }
+  const filteredUnits = activeUnits
+    .filter((u) => {
+      if (statusFilter !== "all" && u.status !== statusFilter) return false;
+      if (buildingFilter !== "all" && u.building_id !== buildingFilter) {
+        return false;
+      }
+      if (search.trim()) {
+        const q = search.trim().toLowerCase();
+        return `${u.unit_code} ${u.buildingNo} ${u.unit_no} ${u.currentHomeowner?.fullName ?? ""}`
+          .toLowerCase()
+          .includes(q);
+      }
+      return true;
+    })
+    .sort((a, b) => {
+      if (unitSort === "unit_asc") {
+        const uCmp = naturalCompare(a.unit_no, b.unit_no);
+        return uCmp !== 0 ? uCmp : naturalCompare(a.buildingNo, b.buildingNo);
+      }
+      if (unitSort === "unit_desc") {
+        const uCmp = naturalCompare(b.unit_no, a.unit_no);
+        return uCmp !== 0 ? uCmp : naturalCompare(a.buildingNo, b.buildingNo);
+      }
+      if (unitSort === "building_asc") {
+        const bCmp = naturalCompare(a.buildingNo, b.buildingNo);
+        return bCmp !== 0 ? bCmp : naturalCompare(a.unit_no, b.unit_no);
+      }
+      return (a.currentHomeowner?.fullName ?? "zzz").localeCompare(
+        b.currentHomeowner?.fullName ?? "zzz",
+      );
+    });
 
-  const filteredBuildings = buildings.filter((b) => {
-    if (statusFilter !== "all" && b.status !== statusFilter) return false;
-    if (search.trim()) {
-      const q = search.trim().toLowerCase();
-      return `${b.building_code} ${b.building_no} ${b.building_name ?? ""}`
-        .toLowerCase()
-        .includes(q);
-    }
-    return true;
+  const filteredArchivedBuildings = archivedBuildings.filter((b) => {
+    if (!search.trim()) return true;
+    const q = search.trim().toLowerCase();
+    return `${b.building_code} ${b.building_no} ${b.building_name ?? ""}`
+      .toLowerCase()
+      .includes(q);
   });
 
-  const filteredUnits = units.filter((u) => {
-    if (statusFilter !== "all" && u.status !== statusFilter) return false;
-    if (buildingFilter !== "all" && u.building_id !== buildingFilter) {
-      return false;
-    }
-    if (search.trim()) {
+  const filteredArchivedUnits = archivedUnits
+    .filter((u) => {
+      if (!search.trim()) return true;
       const q = search.trim().toLowerCase();
       return `${u.unit_code} ${u.buildingNo} ${u.unit_no} ${u.currentHomeowner?.fullName ?? ""}`
         .toLowerCase()
         .includes(q);
-    }
-    return true;
-  });
+    })
+    .sort((a, b) => naturalCompare(a.unit_no, b.unit_no));
 
   const statusBadgeVariant = (status: string) => {
     if (status === "active") return "success" as const;
@@ -345,23 +349,23 @@ export function PropertiesManager({
       {/* Header */}
       <PageHeaderHelp
         title="Building & Units"
-        helpText="Register buildings and units so homeowners can be assigned when you send an invitation link."
+        helpText="Register buildings and units so homeowners can select their property during account setup. Archived records are stored in the Archived tab."
         actions={
           activeTab === "buildings" ? (
             <Button type="button" onClick={openNewBuildingForm}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Add Building</span>
             </Button>
-          ) : (
+          ) : activeTab === "units" ? (
             <Button
               type="button"
               onClick={openNewUnitForm}
-              disabled={buildings.length === 0}
+              disabled={activeBuildings.length === 0}
             >
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Add Unit</span>
             </Button>
-          )
+          ) : null
         }
       />
 
@@ -386,7 +390,7 @@ export function PropertiesManager({
           }
         >
           <Building2 className="h-4 w-4" />
-          <span>Buildings ({buildings.length})</span>
+          <span>Buildings ({activeBuildings.length})</span>
         </button>
 
         <button
@@ -401,31 +405,51 @@ export function PropertiesManager({
           }
         >
           <DoorOpen className="h-4 w-4" />
-          <span>Units ({units.length})</span>
+          <span>Units ({activeUnits.length})</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "archived"}
+          onClick={() => setActiveTab("archived")}
+          className={
+            activeTab === "archived"
+              ? "inline-flex min-h-[40px] items-center gap-2 rounded-lg bg-[#15803D] px-4 py-2 text-sm font-bold text-white transition-colors"
+              : "inline-flex min-h-[40px] items-center gap-2 rounded-lg px-4 py-2 text-sm font-bold text-[#111827] transition-colors hover:bg-[#F5F8F6]"
+          }
+        >
+          <Archive className="h-4 w-4" />
+          <span>Archived ({archivedCount})</span>
         </button>
       </div>
 
-      {/* Add/Edit Building Form */}
-      {showBuildingForm && activeTab === "buildings" ? (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>
-              {editingBuildingId ? "Edit Building" : "Add Building"}
-            </CardTitle>
-            <button
-              type="button"
-              onClick={() => setShowBuildingForm(false)}
-              className="rounded-lg p-1 text-[#64748B] hover:bg-[#F5F8F6]"
-              aria-label="Close building form"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={handleSaveBuilding}
-              className="grid gap-4 sm:grid-cols-3"
-            >
+      {/* Add/Edit Building Modal */}
+      {showBuildingForm ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="building-modal-title"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
+              <h2
+                id="building-modal-title"
+                className="text-base font-bold text-[#111827]"
+              >
+                {editingBuildingId ? "Edit Building" : "Add Building"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowBuildingForm(false)}
+                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F5F8F6]"
+                aria-label="Close building form"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveBuilding} className="space-y-4 p-5">
               <div className="space-y-1.5">
                 <Label htmlFor="building-no" required>
                   Building No.
@@ -459,10 +483,7 @@ export function PropertiesManager({
                 />
               </div>
 
-              <div className="flex items-center gap-2 sm:col-span-3">
-                <Button type="submit" disabled={savingBuilding}>
-                  {savingBuilding ? "Saving..." : "Save Building"}
-                </Button>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <Button
                   type="button"
                   variant="secondary"
@@ -470,31 +491,41 @@ export function PropertiesManager({
                 >
                   Cancel
                 </Button>
+                <Button type="submit" disabled={savingBuilding}>
+                  {savingBuilding ? "Saving..." : "Save Building"}
+                </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : null}
 
-      {/* Add/Edit Unit Form */}
-      {showUnitForm && activeTab === "units" ? (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>{editingUnitId ? "Edit Unit" : "Add Unit"}</CardTitle>
-            <button
-              type="button"
-              onClick={() => setShowUnitForm(false)}
-              className="rounded-lg p-1 text-[#64748B] hover:bg-[#F5F8F6]"
-              aria-label="Close unit form"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            <form
-              onSubmit={handleSaveUnit}
-              className="grid gap-4 sm:grid-cols-2"
-            >
+      {/* Add/Edit Unit Modal */}
+      {showUnitForm ? (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="unit-modal-title"
+        >
+          <div className="w-full max-w-md overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-xl">
+            <div className="flex items-center justify-between border-b border-[#E5E7EB] px-5 py-4">
+              <h2
+                id="unit-modal-title"
+                className="text-base font-bold text-[#111827]"
+              >
+                {editingUnitId ? "Edit Unit" : "Add Unit"}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowUnitForm(false)}
+                className="rounded-lg p-1 text-[#64748B] hover:bg-[#F5F8F6]"
+                aria-label="Close unit form"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={handleSaveUnit} className="space-y-4 p-5">
               <div className="space-y-1.5">
                 <Label htmlFor="unit-building" required>
                   Building
@@ -507,7 +538,7 @@ export function PropertiesManager({
                   className="flex h-10 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D]"
                 >
                   <option value="">Select a building</option>
-                  {buildings.map((b) => (
+                  {activeBuildings.map((b) => (
                     <option key={b.id} value={b.id}>
                       Building {b.building_no}
                       {b.building_name ? ` — ${b.building_name}` : ""}
@@ -529,10 +560,7 @@ export function PropertiesManager({
                 />
               </div>
 
-              <div className="flex items-center gap-2 sm:col-span-2">
-                <Button type="submit" disabled={savingUnit}>
-                  {savingUnit ? "Saving..." : "Save Unit"}
-                </Button>
+              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
                 <Button
                   type="button"
                   variant="secondary"
@@ -540,80 +568,13 @@ export function PropertiesManager({
                 >
                   Cancel
                 </Button>
+                <Button type="submit" disabled={savingUnit}>
+                  {savingUnit ? "Saving..." : "Save Unit"}
+                </Button>
               </div>
             </form>
-          </CardContent>
-        </Card>
-      ) : null}
-
-      {/* Assign Homeowner Form */}
-      {assigningUnit ? (
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle>
-              Assign Homeowner — Building {assigningUnit.buildingNo}, Unit{" "}
-              {assigningUnit.unit_no}
-            </CardTitle>
-            <button
-              type="button"
-              onClick={() => setAssigningUnit(null)}
-              className="rounded-lg p-1 text-[#64748B] hover:bg-[#F5F8F6]"
-              aria-label="Close homeowner assignment"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </CardHeader>
-          <CardContent>
-            {homeowners.length === 0 ? (
-              <p className="text-sm text-[#64748B]">
-                No homeowners registered yet.{" "}
-                <Link
-                  href="/accounts"
-                  className="font-medium text-[#15803D] underline"
-                >
-                  Invite a homeowner first.
-                </Link>
-              </p>
-            ) : (
-              <form
-                onSubmit={handleAssignOwner}
-                className="flex flex-col gap-3 sm:flex-row sm:items-end"
-              >
-                <div className="flex-1 space-y-1.5">
-                  <Label htmlFor="assign-owner-select" required>
-                    Registered Homeowner
-                  </Label>
-                  <select
-                    id="assign-owner-select"
-                    value={selectedHomeownerId}
-                    onChange={(e) => setSelectedHomeownerId(e.target.value)}
-                    required
-                    className="flex h-10 w-full rounded-lg border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-[#1F2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#15803D]"
-                  >
-                    <option value="">Select a registered homeowner</option>
-                    {homeowners
-                      .filter((h) => h.status === "active")
-                      .map((h) => (
-                        <option key={h.id} value={h.id}>
-                          {h.fullName} ({h.homeowner_code})
-                        </option>
-                      ))}
-                  </select>
-                </div>
-                <Button type="submit" disabled={savingAssignment}>
-                  {savingAssignment ? "Assigning..." : "Assign Homeowner"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setAssigningUnit(null)}
-                >
-                  Cancel
-                </Button>
-              </form>
-            )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       ) : null}
 
       {/* Search & Filters */}
@@ -638,32 +599,47 @@ export function PropertiesManager({
           </div>
 
           {activeTab === "units" ? (
-            <select
-              value={buildingFilter}
-              onChange={(e) => setBuildingFilter(e.target.value)}
-              aria-label="Filter by building"
-              className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937]"
-            >
-              <option value="all">All Buildings</option>
-              {buildings.map((b) => (
-                <option key={b.id} value={b.id}>
-                  Building {b.building_no}
-                </option>
-              ))}
-            </select>
+            <>
+              <select
+                value={buildingFilter}
+                onChange={(e) => setBuildingFilter(e.target.value)}
+                aria-label="Filter by building"
+                className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937]"
+              >
+                <option value="all">All Buildings</option>
+                {activeBuildings.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    Building {b.building_no}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={unitSort}
+                onChange={(e) => setUnitSort(e.target.value as UnitSortOrder)}
+                aria-label="Sort units"
+                className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm font-medium text-[#1F2937]"
+              >
+                <option value="unit_asc">Sort: Unit No. (Low → High)</option>
+                <option value="unit_desc">Sort: Unit No. (High → Low)</option>
+                <option value="building_asc">Sort: Building &amp; Unit</option>
+                <option value="owner_asc">Sort: Owner (A–Z)</option>
+              </select>
+            </>
           ) : null}
 
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            aria-label="Filter by status"
-            className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937]"
-          >
-            <option value="all">All Statuses</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
-            <option value="archived">Archived</option>
-          </select>
+          {activeTab !== "archived" ? (
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Filter by status"
+              className="h-10 rounded-lg border border-[#E5E7EB] bg-white px-3 text-sm text-[#1F2937]"
+            >
+              <option value="all">All Active Statuses</option>
+              <option value="active">Active</option>
+              <option value="inactive">Inactive</option>
+            </select>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -834,20 +810,6 @@ export function PropertiesManager({
                           type="button"
                           size="sm"
                           variant="secondary"
-                          onClick={() => {
-                            setAssigningUnit(u);
-                            setSelectedHomeownerId(
-                              u.currentHomeowner?.id ?? "",
-                            );
-                          }}
-                        >
-                          <UserPlus className="h-3.5 w-3.5" />
-                          <span>Owner</span>
-                        </Button>
-                        <Button
-                          type="button"
-                          size="sm"
-                          variant="secondary"
                           onClick={() => openEditUnitForm(u)}
                         >
                           <Edit3 className="h-3.5 w-3.5" />
@@ -868,6 +830,123 @@ export function PropertiesManager({
               </TableBody>
             </Table>
           </Card>
+        )
+      ) : null}
+
+      {/* Archived Buildings & Units Tab */}
+      {activeTab === "archived" ? (
+        archivedCount === 0 ? (
+          <EmptyState
+            icon={Archive}
+            title="No archived buildings or units"
+            description="Archived buildings and units will be stored here instead of mixing with active properties."
+          />
+        ) : (
+          <div className="space-y-6">
+            {filteredArchivedUnits.length > 0 ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Archived Units ({filteredArchivedUnits.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Unit ID</TableHead>
+                        <TableHead>Building</TableHead>
+                        <TableHead>Unit No.</TableHead>
+                        <TableHead>Owner</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredArchivedUnits.map((u) => (
+                        <TableRow key={u.id}>
+                          <TableCell className="font-mono text-xs text-[#64748B]">
+                            {u.unit_code}
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            Building {u.buildingNo}
+                          </TableCell>
+                          <TableCell>Unit {u.unit_no}</TableCell>
+                          <TableCell>
+                            {u.currentHomeowner?.fullName ?? (
+                              <span className="text-[#64748B]">Unassigned</span>
+                            )}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="neutral">Archived</Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => handleToggleUnitStatus(u)}
+                            >
+                              Restore
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            ) : null}
+
+            {filteredArchivedBuildings.length > 0 ? (
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base">
+                    Archived Buildings ({filteredArchivedBuildings.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>Building ID</TableHead>
+                        <TableHead>Building No.</TableHead>
+                        <TableHead>Name</TableHead>
+                        <TableHead>Status</TableHead>
+                        <TableHead className="text-right">Action</TableHead>
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {filteredArchivedBuildings.map((b) => (
+                        <TableRow key={b.id}>
+                          <TableCell className="font-mono text-xs text-[#64748B]">
+                            {b.building_code}
+                          </TableCell>
+                          <TableCell className="font-medium">
+                            Building {b.building_no}
+                          </TableCell>
+                          <TableCell>{b.building_name ?? "—"}</TableCell>
+                          <TableCell>
+                            <Badge variant="neutral">Archived</Badge>
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => handleToggleBuildingStatus(b)}
+                            >
+                              Restore
+                            </Button>
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </CardContent>
+              </Card>
+            ) : null}
+          </div>
         )
       ) : null}
     </div>

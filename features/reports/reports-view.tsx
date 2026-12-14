@@ -20,6 +20,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { formatPhDateTime } from "@/lib/time";
 import type { LogbookOverviewData } from "@/services/logbook.service";
 import type { ResidentListItem } from "@/services/resident.service";
 
@@ -29,12 +30,6 @@ type ReportType =
   | "guest_activity"
   | "residents_checked_in"
   | "guests_checked_in";
-
-function escapeCsvCell(value: unknown): string {
-  const raw = String(value ?? "");
-  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
-  return `"${safe.replaceAll('"', '""')}"`;
-}
 
 export function ReportsView({
   residents,
@@ -46,6 +41,7 @@ export function ReportsView({
   const [reportType, setReportType] = React.useState<ReportType>(
     "resident_masterlist",
   );
+  const [exporting, setExporting] = React.useState(false);
 
   const openResidents = logbook.residentLogs.filter(
     (l) => l.entry_status === "checked_in" && l.check_out_at === null,
@@ -54,12 +50,18 @@ export function ReportsView({
     (l) => l.entry_status === "checked_in" && l.check_out_at === null,
   );
 
-  function handleExportCsv() {
+  async function handleExportExcel() {
+    let title = "Report";
+    let subtitle = "Valley View Township Portal";
+    let sheetName = "Report";
     let headers: string[] = [];
     let rows: string[][] = [];
-    let fileName = "report.csv";
+    let fileName = "valley-view-report.xlsx";
 
     if (reportType === "resident_masterlist") {
+      title = "Resident Masterlist";
+      subtitle = "Registered household residents sorted by building and unit";
+      sheetName = "Resident Masterlist";
       headers = [
         "Resident ID",
         "Full Name",
@@ -68,15 +70,23 @@ export function ReportsView({
         "Homeowner",
         "Status",
       ];
-      rows = residents.map((r) => [
-        r.resident_code,
-        r.fullName,
-        r.buildingNo,
-        r.unitNo,
-        r.homeownerName,
-        r.status,
-      ]);
-      fileName = "resident-masterlist.csv";
+      rows = [...residents]
+        .sort((a, b) => {
+          const bCmp = a.buildingNo.localeCompare(b.buildingNo, undefined, {
+            numeric: true,
+          });
+          if (bCmp !== 0) return bCmp;
+          return a.unitNo.localeCompare(b.unitNo, undefined, { numeric: true });
+        })
+        .map((r) => [
+          r.resident_code,
+          r.fullName,
+          `Building ${r.buildingNo}`,
+          `Unit ${r.unitNo}`,
+          r.homeownerName,
+          r.status === "active" ? "Active" : r.status,
+        ]);
+      fileName = "valley-view-resident-masterlist.xlsx";
     } else if (
       reportType === "resident_activity" ||
       reportType === "residents_checked_in"
@@ -85,63 +95,88 @@ export function ReportsView({
         reportType === "residents_checked_in"
           ? openResidents
           : logbook.residentLogs;
+      title =
+        reportType === "residents_checked_in"
+          ? "Residents Currently Inside"
+          : "Resident Entry & Exit Activity";
+      subtitle = "Recorded resident check-in and check-out logs (Philippine Time)";
+      sheetName = "Resident Activity";
       headers = [
         "Resident ID",
         "Resident Name",
         "Building No.",
         "Unit No.",
-        "Check-In",
-        "Check-Out",
+        "Check-In (PHT)",
+        "Check-Out (PHT)",
         "Status",
       ];
       rows = source.map((l) => [
         l.snapshot_resident_code,
         l.snapshot_resident_name,
-        l.snapshot_building_no,
-        l.snapshot_unit_no,
-        l.check_in_at,
-        l.check_out_at ?? "",
-        l.entry_status,
+        `Building ${l.snapshot_building_no}`,
+        `Unit ${l.snapshot_unit_no}`,
+        formatPhDateTime(l.check_in_at),
+        l.check_out_at ? formatPhDateTime(l.check_out_at) : "—",
+        l.entry_status === "checked_in" ? "Checked In" : "Checked Out",
       ]);
-      fileName = `${reportType}.csv`;
+      fileName = `valley-view-${reportType.replaceAll("_", "-")}.xlsx`;
     } else {
       const source =
         reportType === "guests_checked_in" ? openGuests : logbook.guestLogs;
+      title =
+        reportType === "guests_checked_in"
+          ? "Guests Currently Inside"
+          : "Guest Entry & Exit Activity";
+      subtitle = "Recorded guest visits with host resident details (Philippine Time)";
+      sheetName = "Guest Activity";
       headers = [
         "Guest Name",
         "Host Resident",
         "Building No.",
         "Unit No.",
         "Purpose",
-        "Check-In",
-        "Check-Out",
+        "Check-In (PHT)",
+        "Check-Out (PHT)",
         "Status",
       ];
       rows = source.map((l) => [
         l.snapshot_guest_name,
         l.snapshot_host_resident_name,
-        l.snapshot_building_no,
-        l.snapshot_unit_no,
+        `Building ${l.snapshot_building_no}`,
+        `Unit ${l.snapshot_unit_no}`,
         l.snapshot_purpose_of_visit,
-        l.check_in_at,
-        l.check_out_at ?? "",
-        l.entry_status,
+        formatPhDateTime(l.check_in_at),
+        l.check_out_at ? formatPhDateTime(l.check_out_at) : "—",
+        l.entry_status === "checked_in" ? "Checked In" : "Checked Out",
       ]);
-      fileName = `${reportType}.csv`;
+      fileName = `valley-view-${reportType.replaceAll("_", "-")}.xlsx`;
     }
 
-    const csvContent = [
-      headers.map(escapeCsvCell).join(","),
-      ...rows.map((r) => r.map(escapeCsvCell).join(",")),
-    ].join("\n");
-
-    const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = fileName;
-    link.click();
-    URL.revokeObjectURL(url);
+    setExporting(true);
+    try {
+      const res = await fetch("/api/reports/export", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          subtitle,
+          sheetName,
+          fileName,
+          headers,
+          rows,
+        }),
+      });
+      if (!res.ok) return;
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = fileName;
+      link.click();
+      URL.revokeObjectURL(url);
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -157,9 +192,13 @@ export function ReportsView({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button type="button" onClick={handleExportCsv}>
+          <Button
+            type="button"
+            onClick={handleExportExcel}
+            disabled={exporting}
+          >
             <Download className="h-4 w-4" />
-            <span>Export CSV</span>
+            <span>{exporting ? "Exporting..." : "Export Excel"}</span>
           </Button>
           <Button asChild variant="secondary">
             <Link href="/logbook">

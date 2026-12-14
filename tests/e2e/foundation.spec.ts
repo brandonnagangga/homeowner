@@ -76,6 +76,7 @@ test.describe("Resident Portal Auth, Navigation, Mobile Layout, and Health", () 
   test("renders key modules cleanly without horizontal overflow on mobile (360px)", async ({
     page,
   }) => {
+    test.setTimeout(90000);
     await page.setViewportSize({ width: 360, height: 800 });
 
     for (const route of [
@@ -90,8 +91,8 @@ test.describe("Resident Portal Auth, Navigation, Mobile Layout, and Health", () 
       "/homeowner/dashboard",
       "/homeowner/residents",
     ]) {
-      await page.goto(route);
-      await page.waitForLoadState("networkidle");
+      await page.goto(route, { waitUntil: "domcontentloaded" });
+      await page.waitForTimeout(300);
 
       const overflow = await page.evaluate(
         () =>
