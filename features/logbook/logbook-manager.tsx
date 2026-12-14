@@ -711,6 +711,17 @@ export function LogbookManager({
                             : "Checked Out"}
                         </Badge>
                       </TableCell>
+                      <TableCell className="whitespace-nowrap text-right">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => setSelectedLogId(l.id)}
+                        >
+                          <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>View</span>
+                        </Button>
+                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>

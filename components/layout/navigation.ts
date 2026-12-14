@@ -38,7 +38,7 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     requiredPermission: "properties:manage",
   },
   {
-    label: "Register Account",
+    label: "Accounts",
     mobileLabel: "Accounts",
     href: "/accounts",
     icon: "registrations",

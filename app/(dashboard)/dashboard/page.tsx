@@ -9,7 +9,6 @@ import {
   LogIn,
   LogOut,
   UserCheck,
-  UserPlus,
   Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -80,8 +79,8 @@ export default async function DashboardPage() {
           <>
             <Button asChild>
               <Link href="/accounts">
-                <UserPlus className="h-4 w-4" aria-hidden="true" />
-                <span>Register Account</span>
+                <Users className="h-4 w-4" aria-hidden="true" />
+                <span>Manage Accounts</span>
               </Link>
             </Button>
             <Button asChild variant="secondary">

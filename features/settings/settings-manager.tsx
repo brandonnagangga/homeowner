@@ -385,7 +385,7 @@ export function SettingsManager({
             </div>
             <CardDescription>
               Reset passwords for administrators, guards, and homeowners here or
-              from Register Account → Directory.
+              from Accounts.
             </CardDescription>
           </CardHeader>
           <CardContent className="p-0">
