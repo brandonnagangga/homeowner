@@ -151,6 +151,7 @@ test.describe("Full Module & Scenario Integration Suite", () => {
     await dialog.getByRole("button", { name: "Add another guest" }).click();
     await dialog.getByLabel("Guest 2 first name").fill("Mateo");
     await dialog.getByLabel("Guest 2 last name").fill("Cruz");
+    await expect(dialog.getByText("Total persons checking in").locator("..")).toContainText("3");
     expect(await dialog.evaluate((element) => element.scrollWidth <= window.innerWidth)).toBe(true);
     await dialog.getByRole("button", { name: "Confirm Check-In" }).click();
     await expect(dialog).toHaveCount(0);

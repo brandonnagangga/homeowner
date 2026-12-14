@@ -924,7 +924,7 @@ export function HomeownerDashboardClient({
                       : "Total persons checking out"}
                   </span>
                   <span className="font-bold text-[#111827]">
-                    {selectedResidentIds.length}
+                    {selectedResidentIds.length + (dialogAction === "check_in" && hasGuests ? guestDrafts.length : 0)}
                   </span>
                 </div>
                 <Button
