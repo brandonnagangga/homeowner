@@ -31,6 +31,7 @@ export interface LogbookOverviewData {
   historicalGuestLogs: PreviewHistoricalGuestLogRow[];
   exportBatches: PreviewExportBatchRow[];
   importBatches: PreviewImportBatchRow[];
+  referenceRadiusMeters: number;
 }
 
 function isPreviewModeActive(): boolean {
@@ -40,6 +41,7 @@ function isPreviewModeActive(): boolean {
 export async function getLogbookOverview(): Promise<LogbookOverviewData> {
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
+    const activeLoc = store.locations.find((l) => l.status === "active");
     return {
       residentLogs: [...store.residentLogs],
       guestLogs: [...store.guestLogs],
@@ -47,11 +49,12 @@ export async function getLogbookOverview(): Promise<LogbookOverviewData> {
       historicalGuestLogs: [...store.historicalGuestLogs],
       exportBatches: [...store.exportBatches],
       importBatches: [...store.importBatches],
+      referenceRadiusMeters: activeLoc?.allowed_radius_meters ?? 50,
     };
   }
 
   const supabase = await createServerSupabaseClient();
-  const [resLogs, gLogs, histRes, histGuest, expBatches, impBatches] =
+  const [resLogs, gLogs, histRes, histGuest, expBatches, impBatches, activeLoc] =
     await Promise.all([
       supabase
         .from("resident_logs")
@@ -83,6 +86,12 @@ export async function getLogbookOverview(): Promise<LogbookOverviewData> {
         .select("*")
         .order("created_at", { ascending: false })
         .limit(50),
+      supabase
+        .from("locations")
+        .select("allowed_radius_meters")
+        .eq("status", "active")
+        .limit(1)
+        .maybeSingle(),
     ]);
 
   return {
@@ -94,6 +103,7 @@ export async function getLogbookOverview(): Promise<LogbookOverviewData> {
       []) as PreviewHistoricalGuestLogRow[],
     exportBatches: (expBatches.data ?? []) as PreviewExportBatchRow[],
     importBatches: (impBatches.data ?? []) as PreviewImportBatchRow[],
+    referenceRadiusMeters: Number(activeLoc.data?.allowed_radius_meters ?? 50),
   };
 }
 

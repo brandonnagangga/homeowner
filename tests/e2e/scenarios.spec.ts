@@ -70,9 +70,13 @@ test.describe("Full Module & Scenario Integration Suite", () => {
 
   test("Scenario 2: Homeowner adds household member, pet, and vehicle, then completes Group Check-In, partial Check-Out, and final Check-Out", async ({
     page,
+    context,
   }) => {
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
+
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 14.5995, longitude: 120.9842 });
 
     await page.request.post("/api/auth/preview-role", {
       data: { role: "homeowner" },

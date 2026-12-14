@@ -4,6 +4,7 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
+  AlertTriangle,
   Bus,
   Car,
   Clock,
@@ -58,12 +59,13 @@ export function HomeownerDashboardClient({
   const [liveDistanceKm, setLiveDistanceKm] = React.useState<number | null>(
     null,
   );
+  const [locationBlocked, setLocationBlocked] = React.useState(false);
   const [lastDistanceBanner, setLastDistanceBanner] = React.useState<{
     isFarAway: boolean;
     summary: string;
   } | null>(null);
   const [locationNotice, setLocationNotice] = React.useState<string>(
-    "Device location is recorded when available. Transactions are allowed even if location is unavailable.",
+    "Location access is required to check in or check out. Distance is calculated from the set location.",
   );
   const [submitting, setSubmitting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{
@@ -130,8 +132,9 @@ export function HomeownerDashboardClient({
     timestampMs: number;
   } | null> {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
+      setLocationBlocked(true);
       setLocationNotice(
-        "Location services are not available on this browser. Your transaction will be recorded without distance.",
+        "Location services are not available on this browser. Turn on location or ask a guard for assistance.",
       );
       return null;
     }
@@ -139,6 +142,7 @@ export function HomeownerDashboardClient({
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
+          setLocationBlocked(false);
           const coords = {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
@@ -159,8 +163,9 @@ export function HomeownerDashboardClient({
         },
         () => {
           setLiveDistanceKm(null);
+          setLocationBlocked(true);
           setLocationNotice(
-            "Location is unavailable. You can still check in or check out.",
+            "Location is turned off or permission was denied. Turn on location access to check in or check out.",
           );
           resolve(null);
         },
@@ -200,6 +205,14 @@ export function HomeownerDashboardClient({
 
     try {
       const coords = await requestDeviceCoordinates();
+      if (!coords) {
+        setFeedback({
+          type: "error",
+          text: "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
+        });
+        setDialogAction(null);
+        return;
+      }
 
       const response = await fetch("/api/homeowner/check-in-out", {
         method: "POST",
@@ -376,8 +389,23 @@ export function HomeownerDashboardClient({
               Distance from registered location
             </p>
             <div className="flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-[#15803D]" aria-hidden="true" />
-              <span className="text-2xl font-semibold text-[#1F2937]">
+              <MapPin
+                className={`h-5 w-5 ${
+                  liveDistanceKm !== null && liveDistanceKm > radiusKm
+                    ? "text-[#DC2626]"
+                    : "text-[#15803D]"
+                }`}
+                aria-hidden="true"
+              />
+              <span
+                className={`text-2xl font-semibold ${
+                  liveDistanceKm !== null
+                    ? liveDistanceKm > radiusKm
+                      ? "text-[#DC2626]"
+                      : "text-[#15803D]"
+                    : "text-[#1F2937]"
+                }`}
+              >
                 {distanceDisplay}
               </span>
             </div>
@@ -386,12 +414,29 @@ export function HomeownerDashboardClient({
             </p>
           </div>
 
+          {locationBlocked ? (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEE2E2]/70 p-3.5 text-xs font-semibold text-[#991B1B]"
+            >
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
+              <div>
+                <p className="font-bold">Location Required</p>
+                <p className="mt-0.5 font-medium">
+                  Turn on your device location and allow browser permission to
+                  check in or check out. Ask a guard for assistance if you
+                  cannot enable location.
+                </p>
+              </div>
+            </div>
+          ) : null}
+
           {lastDistanceBanner ? (
             <div
               className={
                 lastDistanceBanner.isFarAway
-                  ? "flex items-start gap-2.5 rounded-xl border border-[#FDE68A] bg-[#FEF3C7]/80 p-3.5 text-xs font-bold text-[#92400E]"
-                  : "flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/70 p-3.5 text-xs font-bold text-[#15803D]"
+                  ? "flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEE2E2]/80 p-3.5 text-xs font-bold text-[#991B1B]"
+                  : "flex items-start gap-2.5 rounded-xl border border-[#BBF7D0] bg-[#DCFCE7]/80 p-3.5 text-xs font-bold text-[#15803D]"
               }
             >
               <MapPin className="mt-0.5 h-4 w-4 shrink-0" />
@@ -561,12 +606,22 @@ export function HomeownerDashboardClient({
                   <p className="text-xs font-medium text-[#64748B]">
                     Building {context.buildingNo} · Unit {context.unitNo}
                   </p>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[#15803D]">
+                  <p
+                    className={`mt-1 flex items-center gap-1.5 text-xs font-semibold ${
+                      liveDistanceKm !== null
+                        ? liveDistanceKm > radiusKm
+                          ? "text-[#DC2626]"
+                          : "text-[#15803D]"
+                        : "text-[#DC2626]"
+                    }`}
+                  >
                     <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
                     <span>
                       {liveDistanceKm !== null
-                        ? `${formatDistanceKm(liveDistanceKm)} from ${refName}`
-                        : `Location: ${context.referenceLocation?.name ?? "Unavailable"}`}
+                        ? liveDistanceKm > radiusKm
+                          ? `${formatDistanceKm(liveDistanceKm)} far away from ${refName}`
+                          : `${formatDistanceKm(liveDistanceKm)} (At ${refName})`
+                        : "Waiting for device location (required)"}
                     </span>
                   </p>
                 </div>

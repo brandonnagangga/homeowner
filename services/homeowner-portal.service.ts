@@ -531,6 +531,13 @@ export async function processHomeownerSelfCheckInOut(params: {
       ? coordinates
       : null;
 
+  if (!validCoords) {
+    throw new ServiceError(
+      "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
+      400,
+    );
+  }
+
   const requestedResidentIds = Array.from(
     new Set(
       residentIds && residentIds.length > 0

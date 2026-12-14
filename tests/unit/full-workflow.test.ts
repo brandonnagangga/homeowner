@@ -198,8 +198,20 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
       color: "Silver",
     });
 
+    // 0. Location turned off / denied -> BLOCKED for homeowner self-service
+    await expect(
+      processHomeownerSelfCheckInOut({
+        homeownerId: PREVIEW_HOMEOWNER_ID,
+        residentIds: [primary.id],
+        transportMode: "walking",
+        action: "check_in",
+        coordinates: null,
+        actorEmail: "homeowner.preview@local.test",
+      }),
+    ).rejects.toThrow("Turn on location access to check in or check out.");
+
     // 1. Group Check-In: homeowner + spouse + Max (only selected pet) + Registered Vehicle
-    //    Location unavailable is ALLOWED (non-blocking)
+    //    With near GPS coordinates at reference location
     const groupIn = await processHomeownerSelfCheckInOut({
       homeownerId: PREVIEW_HOMEOWNER_ID,
       residentIds: [primary.id, spouse.id],
@@ -207,13 +219,13 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
       transportMode: "registered_vehicle",
       vehicleId: vios.id,
       action: "check_in",
-      coordinates: null,
+      coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10 },
       actorEmail: "homeowner.preview@local.test",
     });
 
     expect(groupIn.residentIds).toEqual([primary.id, spouse.id]);
-    expect(groupIn.locationAvailability).toBe("unavailable");
-    expect(groupIn.distanceKm).toBeNull();
+    expect(groupIn.locationAvailability).toBe("available");
+    expect(groupIn.isFarAway).toBe(false);
     expect(groupIn.groupId).toBeTruthy();
 
     // Verify SEPARATE logbook rows were created with shared check_in_group_id
@@ -251,7 +263,7 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
         residentIds: [primary.id],
         transportMode: "walking",
         action: "check_in",
-        coordinates: null,
+        coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10 },
         actorEmail: "homeowner.preview@local.test",
       }),
     ).rejects.toThrow("already checked in");
@@ -277,13 +289,13 @@ describe("Homeowner group check-in/out, pets, transport snapshots, ownership iso
     expect(primaryLog!.snapshot_check_in_plate_number).toBe("ABC 1234");
     expect(spouseLog!.entry_status).toBe("checked_in");
 
-    // Spouse checks out separately via Walking
+    // Spouse checks out separately via Walking (with GPS coordinates)
     await processHomeownerSelfCheckInOut({
       homeownerId: PREVIEW_HOMEOWNER_ID,
       residentIds: [spouse.id],
       transportMode: "walking",
       action: "check_out",
-      coordinates: null,
+      coordinates: { latitude: 14.5995, longitude: 120.9842, accuracyMeters: 10 },
       actorEmail: "homeowner.preview@local.test",
     });
     expect(spouseLog!.entry_status).toBe("checked_out");

@@ -97,6 +97,18 @@ export function LogbookManager({
   const historyTotal =
     initialData.historicalResidentLogs.length +
     initialData.historicalGuestLogs.length;
+  const radiusKm = (initialData.referenceRadiusMeters || 50) / 1000;
+  const distanceColorClass = (
+    availability: "available" | "unavailable" | null | undefined,
+    distanceKm: number | null,
+  ) => {
+    if (availability !== "available" || distanceKm === null) {
+      return "text-[#64748B]";
+    }
+    return distanceKm > radiusKm
+      ? "font-semibold text-[#DC2626]"
+      : "font-semibold text-[#15803D]";
+  };
 
   async function handleWeeklyExport(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -650,10 +662,15 @@ export function LogbookManager({
                       <span className="font-semibold text-[#111827]">
                         {formatPhDateTime(l.check_in_at)}
                       </span>
-                      <span className="block text-[11px] text-[#4B5563]">
+                      <span
+                        className={`block text-[11px] ${distanceColorClass(
+                          l.check_in_location_availability,
+                          l.check_in_distance_km,
+                        )}`}
+                      >
                         {l.check_in_location_availability === "available" &&
                         l.check_in_distance_km !== null
-                          ? `${formatDistanceKm(l.check_in_distance_km)} away`
+                          ? `${formatDistanceKm(l.check_in_distance_km)} ${l.check_in_distance_km > radiusKm ? "far" : "near"}`
                           : "Location unavailable"}
                       </span>
                     </div>
@@ -665,10 +682,15 @@ export function LogbookManager({
                         {l.check_out_at ? formatPhDateTime(l.check_out_at) : "—"}
                       </span>
                       {l.check_out_at ? (
-                        <span className="block text-[11px] text-[#4B5563]">
+                        <span
+                          className={`block text-[11px] ${distanceColorClass(
+                            l.check_out_location_availability,
+                            l.check_out_distance_km,
+                          )}`}
+                        >
                           {l.check_out_location_availability === "available" &&
                           l.check_out_distance_km !== null
-                            ? `${formatDistanceKm(l.check_out_distance_km)} away`
+                            ? `${formatDistanceKm(l.check_out_distance_km)} ${l.check_out_distance_km > radiusKm ? "far" : "near"}`
                             : "Location unavailable"}
                         </span>
                       ) : null}
@@ -736,10 +758,15 @@ export function LogbookManager({
                         <div className="font-semibold text-[#111827]">
                           {formatPhDateTime(l.check_in_at)}
                         </div>
-                        <div className="text-[#4B5563]">
+                        <div
+                          className={distanceColorClass(
+                            l.check_in_location_availability,
+                            l.check_in_distance_km,
+                          )}
+                        >
                           {l.check_in_location_availability === "available" &&
                           l.check_in_distance_km !== null
-                            ? `${formatDistanceKm(l.check_in_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_in_location}`
+                            ? `${formatDistanceKm(l.check_in_distance_km)} ${l.check_in_distance_km > radiusKm ? "far from" : "near"} ${l.snapshot_reference_location ?? l.snapshot_check_in_location}`
                             : "Location unavailable"}
                         </div>
                       </TableCell>
@@ -749,10 +776,15 @@ export function LogbookManager({
                             <div className="font-semibold text-[#111827]">
                               {formatPhDateTime(l.check_out_at)}
                             </div>
-                            <div className="text-[#4B5563]">
+                            <div
+                              className={distanceColorClass(
+                                l.check_out_location_availability,
+                                l.check_out_distance_km,
+                              )}
+                            >
                               {l.check_out_location_availability === "available" &&
                               l.check_out_distance_km !== null
-                                ? `${formatDistanceKm(l.check_out_distance_km)} away from ${l.snapshot_reference_location ?? l.snapshot_check_out_location ?? "location"}`
+                                ? `${formatDistanceKm(l.check_out_distance_km)} ${l.check_out_distance_km > radiusKm ? "far from" : "near"} ${l.snapshot_reference_location ?? l.snapshot_check_out_location ?? "location"}`
                                 : "Location unavailable"}
                             </div>
                           </>
