@@ -65,6 +65,7 @@ export function LogbookManager({
     | "duration_desc"
   >("check_in_desc");
   const [selectedLogId, setSelectedLogId] = React.useState<string | null>(null);
+  const closeRecordDetails = React.useCallback(() => setSelectedLogId(null), []);
   const [residentPage, setResidentPage] = React.useState(1);
   const [guestPage, setGuestPage] = React.useState(1);
   const PAGE_SIZE = 10;
@@ -662,6 +663,7 @@ export function LogbookManager({
                       <p className="text-sm font-bold text-[#111827]">
                         {l.snapshot_resident_name}
                       </p>
+                      <p className="font-medium text-[#4B5563]">{l.personType ?? "Type unavailable"}</p>
                       <p className="font-semibold text-[#4B5563]">
                         Bldg {l.snapshot_building_no} · Unit {l.snapshot_unit_no}
                       </p>
@@ -754,7 +756,7 @@ export function LogbookManager({
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>Resident</TableHead>
+                    <TableHead>Person</TableHead>
                     <TableHead>Property</TableHead>
                     <TableHead>Check-In</TableHead>
                     <TableHead>Check-Out</TableHead>
@@ -769,8 +771,8 @@ export function LogbookManager({
                     <TableRow key={l.id}>
                       <TableCell className="font-semibold">
                         <div>{l.snapshot_resident_name}</div>
-                        <div className="font-mono text-xs text-[#4B5563]">
-                          {l.snapshot_resident_code}
+                        <div className="text-xs font-medium text-[#4B5563]">
+                          {l.personType ?? "Type unavailable"} · {l.snapshot_resident_code}
                         </div>
                       </TableCell>
                       <TableCell className="whitespace-nowrap">
@@ -1062,7 +1064,7 @@ export function LogbookManager({
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead>Resident</TableHead>
+                      <TableHead>Person</TableHead>
                       <TableHead>Original Property</TableHead>
                       <TableHead>Check-In</TableHead>
                       <TableHead>Check-Out</TableHead>
@@ -1076,6 +1078,7 @@ export function LogbookManager({
                       <TableRow key={h.id}>
                         <TableCell className="font-medium">
                           {h.original_resident_name}
+                          <div className="text-xs text-[#4B5563]">{h.personType ?? "Type unavailable"}</div>
                         </TableCell>
                         <TableCell>
                           Bldg {h.original_building_no} · Unit{" "}
@@ -1211,10 +1214,7 @@ export function LogbookManager({
           </Card>
         )
       ) : null}
-      <RecordDetailsModal
-        logId={selectedLogId}
-        onClose={() => setSelectedLogId(null)}
-      />
+      <RecordDetailsModal logId={selectedLogId} onClose={closeRecordDetails} />
     </div>
   );
 }

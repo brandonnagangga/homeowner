@@ -6,14 +6,27 @@ import {
   processGuardCheckInOrOut,
 } from "@/services/checkin.service";
 import { ServiceError } from "@/services/property.service";
+import { PresenceLocationError } from "@/services/presence-location.service";
+import { getHostPresence } from "@/services/occupancy.service";
 import { guardCheckInOutSchema } from "@/validations/location";
+import { uuidSchema } from "@/validations/common";
 
-export async function GET() {
+export async function GET(request: Request) {
   const auth = await requireApiPermission("checkin:guard_assist");
   if (!auth.ok) return auth.response;
 
-  const data = await getGuardConsoleData();
-  return NextResponse.json({ data });
+  const hostId = new URL(request.url).searchParams.get("hostResidentId");
+  try {
+    if (hostId !== null) {
+      const parsed = uuidSchema.safeParse(hostId);
+      if (!parsed.success) return NextResponse.json({ error: "Select a host resident." }, { status: 400 });
+      return NextResponse.json({ data: await getHostPresence(parsed.data) }, { headers: { "Cache-Control": "private, no-store" } });
+    }
+    return NextResponse.json({ data: await getGuardConsoleData() });
+  } catch (error) {
+    return NextResponse.json({ error: error instanceof ServiceError ? error.message : "Cannot load check-in information." },
+      { status: error instanceof ServiceError ? error.statusCode : 503 });
+  }
 }
 
 export async function POST(request: Request) {
@@ -52,6 +65,12 @@ export async function POST(request: Request) {
     });
     return NextResponse.json({ data: result }, { status: 201 });
   } catch (error) {
+    if (error instanceof PresenceLocationError) {
+      return NextResponse.json(
+        { error: error.message, distanceMeters: error.distanceMeters },
+        { status: error.statusCode },
+      );
+    }
     if (error instanceof ServiceError) {
       return NextResponse.json(
         { error: error.message },

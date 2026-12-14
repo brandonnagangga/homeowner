@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PRESENCE_RADIUS_METERS } from "@/lib/geofence";
 import {
   optionalPhoneDigitsSchema,
   optionalTextSchema,
@@ -14,7 +15,7 @@ export const createLocationSchema = z.object({
   description: optionalTextSchema(250),
   latitude: z.coerce.number().min(-90).max(90),
   longitude: z.coerce.number().min(-180).max(180),
-  allowedRadiusMeters: z.coerce.number().int().min(5).max(5000).default(50),
+  allowedRadiusMeters: z.coerce.number().int().min(5).max(5000).default(PRESENCE_RADIUS_METERS),
   allowedTransactionType: transactionTypeSchema.default("both"),
 });
 
@@ -32,6 +33,8 @@ const guardCoordinatesSchema = z
   .nullable()
   .optional();
 
+const hostStatusSchema = z.enum(["inside", "checked_out", "no_active", "not_inside"]);
+
 export const guardCheckInOutSchema = z
   .discriminatedUnion("subject", [
     z.object({
@@ -46,13 +49,16 @@ export const guardCheckInOutSchema = z
       transportOther: optionalTextSchema(100),
       vehicleId: uuidSchema.nullable().optional(),
       coordinates: guardCoordinatesSchema,
+      deviceId: z.string().uuid().optional(),
       reason: optionalTextSchema(200),
     }),
     z.object({
       subject: z.literal("guest_existing"),
       action: z.enum(["check_in", "check_out"]),
       guestVisitId: uuidSchema,
+      reviewedHostStatus: hostStatusSchema.optional(),
       coordinates: guardCoordinatesSchema,
+      deviceId: z.string().uuid().optional(),
       reason: optionalTextSchema(200),
     }),
     z.object({
@@ -67,6 +73,9 @@ export const guardCheckInOutSchema = z
       purposeOfVisit: visitPurposeSchema,
       purposeNotes: optionalTextSchema(250),
       coordinates: guardCoordinatesSchema,
+      deviceId: z.string().uuid().optional(),
+      knownGuestCode: optionalTextSchema(40),
+      reviewedHostStatus: hostStatusSchema.optional(),
       reason: optionalTextSchema(200),
     }),
   ])

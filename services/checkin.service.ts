@@ -2,7 +2,8 @@ import crypto from "node:crypto";
 import { isSetupPreviewAllowed } from "@/lib/auth";
 import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
-import { evaluateReferenceDistance } from "@/lib/geo";
+import { getHostPresence } from "@/services/occupancy.service";
+import { commitPresence, requirePresenceLocation } from "@/services/presence-location.service";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import {
   formatPersonFullName,
@@ -24,6 +25,7 @@ export interface GuardCheckInOutResult {
   recordingMethod: "guard_assisted";
   recordedByName: string;
   recordedAt: string;
+  distanceMeters: number;
 }
 
 export interface GuardResidentEntryItem {
@@ -54,6 +56,7 @@ export interface GuardVehicleOption {
 
 export interface GuardGuestEntryItem {
   visitId: string;
+  hostResidentId: string;
   visitCode: string;
   guestName: string;
   guestMobile: string | null;
@@ -170,6 +173,7 @@ export async function getGuardConsoleData(): Promise<GuardConsoleData> {
         const openCheckInAt = openGuestLogByVisit.get(v.id) ?? null;
         return {
           visitId: v.id,
+          hostResidentId: v.host_resident_id,
           visitCode: v.visit_code,
           guestName: guest ? formatPersonFullName(guest) : "Guest",
           guestMobile: guest?.mobile_number ?? null,
@@ -214,7 +218,7 @@ export async function getGuardConsoleData(): Promise<GuardConsoleData> {
     supabase
       .from("guest_visits")
       .select(
-        "id, visit_code, guest_id, snapshot_host_name, snapshot_building_no, snapshot_unit_no, purpose_of_visit, visit_status, guests(first_name, middle_name, last_name, suffix, mobile_number)",
+        "id, visit_code, guest_id, host_resident_id, snapshot_host_name, snapshot_building_no, snapshot_unit_no, purpose_of_visit, visit_status, guests(first_name, middle_name, last_name, suffix, mobile_number)",
       )
       .in("visit_status", ["expected", "checked_in"])
       .order("created_at", { ascending: false }),
@@ -308,6 +312,7 @@ export async function getGuardConsoleData(): Promise<GuardConsoleData> {
     const openCheckInAt = openGuestMap.get(v.id as string) ?? null;
     return {
       visitId: v.id as string,
+      hostResidentId: String(v.host_resident_id),
       visitCode: v.visit_code as string,
       guestName: g
         ? formatPersonFullName({
@@ -340,13 +345,12 @@ export async function processGuardCheckInOrOut(
   const todayDate = nowIso.slice(0, 10);
   const guardName = actor.fullName || actor.email;
 
-  // Guard-assisted transactions NEVER use the guard's device GPS as the resident/guest location.
-  const geo = evaluateReferenceDistance(null, null);
-
   if (isPreviewModeActive()) {
     const store = getPreviewStore();
     const refLoc = store.locations.find((l) => l.status === "active") ?? null;
     const refLocationName = refLoc?.name ?? "Guard Station";
+    const reading = requirePresenceLocation(input.coordinates, refLoc, now);
+    const geo = { ...reading, latitude: null, longitude: null };
 
     // 1. Guard-Assisted Resident Check-In / Check-Out (supports group selection, pets, and transport)
     if (input.subject === "resident") {
@@ -465,6 +469,7 @@ export async function processGuardCheckInOrOut(
             check_in_distance_km: geo.distanceKm,
             check_in_accuracy_meters: geo.accuracyMeters,
             check_in_location_availability: geo.availability,
+            check_in_device_id: input.deviceId ?? null,
             check_out_at: null,
             check_out_location_id: null,
             snapshot_check_out_location: null,
@@ -540,6 +545,7 @@ export async function processGuardCheckInOrOut(
           recordingMethod: "guard_assisted",
           recordedByName: guardName,
           recordedAt: nowIso,
+          distanceMeters: reading.distanceMeters,
         };
       }
 
@@ -564,6 +570,9 @@ export async function processGuardCheckInOrOut(
           ),
         );
         openLog.check_out_at = nowIso;
+        openLog.check_out_device_id = input.deviceId ?? null;
+        openLog.check_out_recording_method = "guard_assisted";
+        openLog.check_out_recorded_by_name = guardName;
         openLog.check_out_location_id = refLoc?.id ?? null;
         openLog.snapshot_check_out_location = refLocationName;
         openLog.check_out_latitude = geo.latitude;
@@ -619,6 +628,7 @@ export async function processGuardCheckInOrOut(
         recordingMethod: "guard_assisted",
         recordedByName: guardName,
         recordedAt: nowIso,
+        distanceMeters: reading.distanceMeters,
       };
     }
 
@@ -637,6 +647,9 @@ export async function processGuardCheckInOrOut(
           400,
         );
       }
+      if (input.reviewedHostStatus && (await getHostPresence(host.id)).status !== input.reviewedHostStatus) {
+        throw new ServiceError("The host presence changed. Review it and try again.", 409);
+      }
 
       const unit = store.units.find((u) => u.id === host.unit_id);
       if (!unit) throw new ServiceError("Host resident unit not found.", 400);
@@ -645,12 +658,17 @@ export async function processGuardCheckInOrOut(
       const buildingNo = building?.building_no ?? "—";
       const unitNo = unit.unit_no;
 
-      let guest = store.guests.find(
+      const guestCode = input.knownGuestCode?.trim().toUpperCase();
+      let guest = guestCode ? store.guests.find(row => row.guest_code === guestCode) : store.guests.find(
         (g) =>
           g.first_name.toLowerCase() === input.firstName.toLowerCase() &&
           g.last_name.toLowerCase() === input.lastName.toLowerCase() &&
           (g.mobile_number ?? "") === (input.mobileNumber ?? ""),
       );
+      if (guestCode && !guest) throw new ServiceError("Guest ID not found.", 404);
+      if (guest && store.guestLogs.some(log => log.guest_id === guest?.id && log.entry_status === "checked_in" && log.check_out_at === null)) {
+        throw new ServiceError("This guest is already checked in.", 409);
+      }
 
       if (!guest) {
         store.sequences.guest += 1;
@@ -713,6 +731,7 @@ export async function processGuardCheckInOrOut(
         check_in_distance_km: geo.distanceKm,
         check_in_accuracy_meters: geo.accuracyMeters,
         check_in_location_availability: geo.availability,
+        check_in_device_id: input.deviceId ?? null,
         check_out_at: null,
         check_out_location_id: null,
         snapshot_check_out_location: null,
@@ -759,6 +778,7 @@ export async function processGuardCheckInOrOut(
         recordingMethod: "guard_assisted",
         recordedByName: guardName,
         recordedAt: nowIso,
+        distanceMeters: reading.distanceMeters,
       };
     }
 
@@ -783,6 +803,9 @@ export async function processGuardCheckInOrOut(
       if (visit.visit_status === "completed") {
         throw new ServiceError("This guest visit is already completed.", 409);
       }
+      if (input.reviewedHostStatus && (await getHostPresence(visit.host_resident_id)).status !== input.reviewedHostStatus) {
+        throw new ServiceError("The host presence changed. Review it and try again.", 409);
+      }
 
       store.guestLogs.unshift({
         id: crypto.randomUUID(),
@@ -804,6 +827,7 @@ export async function processGuardCheckInOrOut(
         check_in_distance_km: geo.distanceKm,
         check_in_accuracy_meters: geo.accuracyMeters,
         check_in_location_availability: geo.availability,
+        check_in_device_id: input.deviceId ?? null,
         check_out_at: null,
         check_out_location_id: null,
         snapshot_check_out_location: null,
@@ -843,6 +867,7 @@ export async function processGuardCheckInOrOut(
         recordingMethod: "guard_assisted",
         recordedByName: guardName,
         recordedAt: nowIso,
+        distanceMeters: reading.distanceMeters,
       };
     }
 
@@ -857,6 +882,9 @@ export async function processGuardCheckInOrOut(
       ),
     );
     openLog.check_out_at = nowIso;
+    openLog.check_out_device_id = input.deviceId ?? null;
+    openLog.check_out_recording_method = "guard_assisted";
+    openLog.check_out_recorded_by_name = guardName;
     openLog.check_out_location_id = refLoc?.id ?? null;
     openLog.snapshot_check_out_location = refLocationName;
     openLog.check_out_latitude = geo.latitude;
@@ -892,6 +920,7 @@ export async function processGuardCheckInOrOut(
       recordingMethod: "guard_assisted",
       recordedByName: guardName,
       recordedAt: nowIso,
+      distanceMeters: reading.distanceMeters,
     };
   }
 
@@ -901,10 +930,15 @@ export async function processGuardCheckInOrOut(
     .from("locations")
     .select("id, name, latitude, longitude")
     .eq("status", "active")
+    .order("created_at").order("id")
     .limit(1)
     .maybeSingle();
 
   const refLocationName = (refLoc?.name as string | undefined) ?? "Guard Station";
+  const reading = requirePresenceLocation(input.coordinates, refLoc
+    ? { latitude: Number(refLoc.latitude), longitude: Number(refLoc.longitude) }
+    : null, new Date());
+  const geo = { ...reading, latitude: null, longitude: null };
 
   if (input.subject === "resident") {
     const requestedIds = Array.from(
@@ -1091,32 +1125,10 @@ export async function processGuardCheckInOrOut(
         };
       });
 
-      const { data: insertedLogs, error } = await supabase
-        .from("resident_logs")
-        .insert(rowsToInsert)
-        .select("id");
-
-      if (error) {
-        throw new ServiceError(
-          error.code === "23505"
-            ? "One or more selected residents are already checked in."
-            : error.message,
-          error.code === "23505" ? 409 : 400,
-        );
-      }
-
-      if (selectedPets.length > 0 && insertedLogs && insertedLogs.length > 0) {
-        const petLinks = insertedLogs.flatMap((logRow) =>
-          selectedPets.map((pet) => ({
-            resident_log_id: String(logRow.id),
-            pet_id: String(pet.id),
-            event_type: "check_in",
-            snapshot_pet_name: String(pet.pet_name),
-            snapshot_pet_type: String(pet.pet_type),
-          })),
-        );
-        await supabase.from("resident_log_pets").insert(petLinks);
-      }
+      await commitPresence(actor.id, "resident_in", reading, refLoc?.id, input.deviceId, {
+        rows: rowsToInsert,
+        pets: selectedPets.map(pet => ({ id: String(pet.id), name: String(pet.pet_name), type: String(pet.pet_type) })),
+      });
 
       return {
         message: `${displayName} checked in successfully.`,
@@ -1130,6 +1142,7 @@ export async function processGuardCheckInOrOut(
         recordingMethod: "guard_assisted",
         recordedByName: guardName,
         recordedAt: nowIso,
+        distanceMeters: reading.distanceMeters,
       };
     }
 
@@ -1145,55 +1158,31 @@ export async function processGuardCheckInOrOut(
       );
     }
 
-    const updatedLogIds: string[] = [];
-    for (const resident of targetResidents) {
+    const rows = targetResidents.map(resident => {
       const openLog = openLogByResident.get(String(resident.id))!;
-      const durationMinutes = Math.max(
-        0,
-        Math.round(
-          (now.getTime() - new Date(openLog.check_in_at as string).getTime()) /
-            60000,
-        ),
-      );
-      const { error } = await supabase
-        .from("resident_logs")
-        .update({
-          check_out_at: nowIso,
-          check_out_location_id: refLoc?.id ?? null,
-          snapshot_check_out_location: refLocationName,
-          check_out_latitude: geo.latitude,
-          check_out_longitude: geo.longitude,
-          check_out_distance_km: geo.distanceKm,
-          check_out_accuracy_meters: geo.accuracyMeters,
-          check_out_location_availability: geo.availability,
-          check_out_group_id: groupId,
-          check_out_transport_mode: transportMode,
-          check_out_transport_other: transportOther,
-          check_out_vehicle_id: snapshotVehicleId,
-          snapshot_check_out_vehicle_name: snapshotVehicleName,
-          snapshot_check_out_vehicle_type: snapshotVehicleType,
-          snapshot_check_out_plate_number: snapshotVehiclePlate,
-          duration_minutes: durationMinutes,
-          entry_status: "checked_out",
-        })
-        .eq("id", openLog.id);
-
-      if (error) throw new ServiceError(error.message, 400);
-      updatedLogIds.push(String(openLog.id));
-    }
-
-    if (selectedPets.length > 0 && updatedLogIds.length > 0) {
-      const petLinks = updatedLogIds.flatMap((logId) =>
-        selectedPets.map((pet) => ({
-          resident_log_id: logId,
-          pet_id: String(pet.id),
-          event_type: "check_out",
-          snapshot_pet_name: String(pet.pet_name),
-          snapshot_pet_type: String(pet.pet_type),
-        })),
-      );
-      await supabase.from("resident_log_pets").insert(petLinks);
-    }
+      const durationMinutes = Math.max(0, Math.round((now.getTime() - new Date(String(openLog.check_in_at)).getTime()) / 60000));
+      return {
+        id: String(openLog.id), resident_id: String(resident.id),
+        check_out_at: nowIso,
+        check_out_location_id: refLoc?.id ?? null,
+        snapshot_check_out_location: refLocationName,
+        check_out_latitude: geo.latitude,
+        check_out_longitude: geo.longitude,
+        check_out_distance_km: geo.distanceKm,
+        check_out_accuracy_meters: geo.accuracyMeters,
+        check_out_location_availability: geo.availability,
+        check_out_group_id: groupId,
+        check_out_transport_mode: transportMode,
+        check_out_transport_other: transportOther,
+        check_out_vehicle_id: snapshotVehicleId,
+        snapshot_check_out_vehicle_name: snapshotVehicleName,
+        snapshot_check_out_vehicle_type: snapshotVehicleType,
+        snapshot_check_out_plate_number: snapshotVehiclePlate,
+        duration_minutes: durationMinutes,
+        entry_status: "checked_out",
+      };
+    });
+    await commitPresence(actor.id, "resident_out", reading, refLoc?.id, input.deviceId, { rows, pets: selectedPets.map(pet => ({ id: String(pet.id), name: String(pet.pet_name), type: String(pet.pet_type) })) });
 
     return {
       message: `${displayName} checked out successfully.`,
@@ -1207,6 +1196,7 @@ export async function processGuardCheckInOrOut(
       recordingMethod: "guard_assisted",
       recordedByName: guardName,
       recordedAt: nowIso,
+      distanceMeters: reading.distanceMeters,
     };
   }
 
@@ -1254,35 +1244,30 @@ export async function processGuardCheckInOrOut(
     const buildingNo = (bldg?.building_no as string | undefined) ?? "—";
     const unitNo = unit.unit_no as string;
 
-    const guestCode = `GST-${Date.now().toString().slice(-6)}`;
-    const { data: guest, error: guestErr } = await supabase
-      .from("guests")
-      .insert({
-        guest_code: guestCode,
-        first_name: input.firstName,
-        middle_name: input.middleName || null,
-        last_name: input.lastName,
-        suffix: input.suffix || null,
-        mobile_number: input.mobileNumber || null,
-        registered_by: actor.id,
-      })
-      .select("id, guest_code, first_name, middle_name, last_name, suffix")
-      .single();
-
-    if (guestErr || !guest) {
-      throw new ServiceError(guestErr?.message ?? "Unable to save guest.", 400);
-    }
-
-    const visitCode = `VIS-${Date.now().toString().slice(-6)}`;
-    const validUntil = new Date(
-      now.getTime() + 12 * 60 * 60 * 1000,
-    ).toISOString();
-
-    const { data: visit, error: visitErr } = await supabase
-      .from("guest_visits")
-      .insert({
+    const { data: knownGuest, error: guestLookupError } = input.knownGuestCode
+      ? await supabase.from("guests").select("id, guest_code, first_name, middle_name, last_name, suffix")
+          .eq("guest_code", input.knownGuestCode.trim().toUpperCase()).maybeSingle()
+      : { data: null, error: null };
+    if (guestLookupError) throw new ServiceError("Cannot look up the guest. Try again.", 503);
+    if (input.knownGuestCode && !knownGuest) throw new ServiceError("Guest ID not found.", 404);
+    const guest = knownGuest ?? {
+      guest_code: "GST-" + crypto.randomBytes(6).toString("hex").toUpperCase(),
+      first_name: input.firstName,
+      middle_name: input.middleName || null,
+      last_name: input.lastName,
+      suffix: input.suffix || null,
+      mobile_number: input.mobileNumber || null,
+      registered_by: actor.id,
+    };
+    const guestName = formatPersonFullName(guest);
+    const visitCode = "VIS-" + crypto.randomBytes(6).toString("hex").toUpperCase();
+    const validUntil = new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString();
+    await commitPresence(actor.id, "guest_new", reading, refLoc?.id, input.deviceId, {
+      guest,
+      knownGuestId: knownGuest?.id ?? null,
+      reviewedHostStatus: input.reviewedHostStatus ?? null,
+      visit: {
         visit_code: visitCode,
-        guest_id: guest.id,
         host_resident_id: host.id,
         unit_id: unit.id,
         snapshot_host_name: hostName,
@@ -1295,54 +1280,34 @@ export async function processGuardCheckInOrOut(
         valid_until: validUntil,
         visit_status: "checked_in",
         registered_by: actor.id,
-      })
-      .select("id, visit_code")
-      .single();
-
-    if (visitErr || !visit) {
-      throw new ServiceError(
-        visitErr?.message ?? "Unable to create guest visit.",
-        400,
-      );
-    }
-
-    const guestName = formatPersonFullName({
-      first_name: guest.first_name as string,
-      middle_name: (guest.middle_name as string | null) ?? null,
-      last_name: guest.last_name as string,
-      suffix: (guest.suffix as string | null) ?? null,
+      },
+      log: {
+        host_resident_id: host.id,
+        snapshot_guest_code: guest.guest_code,
+        snapshot_guest_name: guestName,
+        snapshot_host_resident_code: host.resident_code,
+        snapshot_host_resident_name: hostName,
+        snapshot_building_no: buildingNo,
+        snapshot_unit_no: unitNo,
+        snapshot_purpose_of_visit: input.purposeOfVisit,
+        check_in_at: nowIso,
+        check_in_location_id: refLoc?.id ?? null,
+        snapshot_check_in_location: refLocationName,
+        check_in_latitude: geo.latitude,
+        check_in_longitude: geo.longitude,
+        check_in_distance_km: geo.distanceKm,
+        check_in_accuracy_meters: geo.accuracyMeters,
+        check_in_location_availability: geo.availability,
+        snapshot_reference_location: refLocationName,
+        entry_status: "checked_in",
+        recording_method: "guard_assisted",
+        recorded_by_name: guardName,
+        verification_method: "guard_assisted",
+        location_verification_status: "not_applicable",
+        processed_by: actor.id,
+        manual_reason: input.reason || "Guard-assisted guest check-in",
+      },
     });
-
-    const { error: logErr } = await supabase.from("guest_logs").insert({
-      guest_visit_id: visit.id,
-      guest_id: guest.id,
-      host_resident_id: host.id,
-      snapshot_guest_code: guest.guest_code,
-      snapshot_guest_name: guestName,
-      snapshot_host_resident_code: host.resident_code,
-      snapshot_host_resident_name: hostName,
-      snapshot_building_no: buildingNo,
-      snapshot_unit_no: unitNo,
-      snapshot_purpose_of_visit: input.purposeOfVisit,
-      check_in_at: nowIso,
-      check_in_location_id: refLoc?.id ?? null,
-      snapshot_check_in_location: refLocationName,
-      check_in_latitude: geo.latitude,
-      check_in_longitude: geo.longitude,
-      check_in_distance_km: geo.distanceKm,
-      check_in_accuracy_meters: geo.accuracyMeters,
-      check_in_location_availability: geo.availability,
-      snapshot_reference_location: refLocationName,
-      entry_status: "checked_in",
-      recording_method: "guard_assisted",
-      recorded_by_name: guardName,
-      verification_method: "guard_assisted",
-      location_verification_status: "not_applicable",
-      processed_by: actor.id,
-      manual_reason: input.reason || "Guard-assisted guest check-in",
-    });
-
-    if (logErr) throw new ServiceError(logErr.message, 400);
 
     return {
       message: `Guest ${guestName} checked in for ${hostName}.`,
@@ -1355,6 +1320,7 @@ export async function processGuardCheckInOrOut(
       recordingMethod: "guard_assisted",
       recordedByName: guardName,
       recordedAt: nowIso,
+      distanceMeters: reading.distanceMeters,
     };
   }
 
@@ -1397,7 +1363,7 @@ export async function processGuardCheckInOrOut(
       throw new ServiceError("This guest visit is already completed.", 409);
     }
 
-    const { error: logErr } = await supabase.from("guest_logs").insert({
+    await commitPresence(actor.id, "guest_in", reading, refLoc?.id, input.deviceId, { reviewedHostStatus: input.reviewedHostStatus, rows: [{
       guest_visit_id: visit.id,
       guest_id: visit.guest_id,
       host_resident_id: visit.host_resident_id,
@@ -1425,14 +1391,7 @@ export async function processGuardCheckInOrOut(
       location_verification_status: "not_applicable",
       processed_by: actor.id,
       manual_reason: input.reason || "Guard-assisted guest check-in",
-    });
-
-    if (logErr) throw new ServiceError(logErr.message, 400);
-
-    await supabase
-      .from("guest_visits")
-      .update({ visit_status: "checked_in" })
-      .eq("id", visit.id);
+    }] });
 
     return {
       message: `Guest ${guestName} checked in successfully.`,
@@ -1445,6 +1404,7 @@ export async function processGuardCheckInOrOut(
       recordingMethod: "guard_assisted",
       recordedByName: guardName,
       recordedAt: nowIso,
+      distanceMeters: reading.distanceMeters,
     };
   }
 
@@ -1459,9 +1419,8 @@ export async function processGuardCheckInOrOut(
         60000,
     ),
   );
-  const { error: outErr } = await supabase
-    .from("guest_logs")
-    .update({
+  await commitPresence(actor.id, "guest_out", reading, refLoc?.id, input.deviceId, { rows: [{
+      id: openLog.id, guest_visit_id: visit.id,
       check_out_at: nowIso,
       check_out_location_id: refLoc?.id ?? null,
       snapshot_check_out_location: refLocationName,
@@ -1472,15 +1431,7 @@ export async function processGuardCheckInOrOut(
       check_out_location_availability: geo.availability,
       duration_minutes: durationMinutes,
       entry_status: "checked_out",
-    })
-    .eq("id", openLog.id);
-
-  if (outErr) throw new ServiceError(outErr.message, 400);
-
-  await supabase
-    .from("guest_visits")
-    .update({ visit_status: "completed" })
-    .eq("id", visit.id);
+  }] });
 
   return {
     message: `Guest ${guestName} checked out successfully.`,
@@ -1493,5 +1444,6 @@ export async function processGuardCheckInOrOut(
     recordingMethod: "guard_assisted",
     recordedByName: guardName,
     recordedAt: nowIso,
+    distanceMeters: reading.distanceMeters,
   };
 }

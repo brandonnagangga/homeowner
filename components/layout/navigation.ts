@@ -46,6 +46,14 @@ export const ADMIN_NAV_ITEMS: NavItem[] = [
     requiredPermission: "registrations:manage",
   },
   {
+    label: "Currently Inside",
+    mobileLabel: "Inside",
+    href: "/currently-inside",
+    icon: "residents",
+    group: "Menu",
+    requiredPermission: "occupancy:read",
+  },
+  {
     label: "Logbook",
     mobileLabel: "Logbook",
     href: "/logbook",
@@ -80,6 +88,14 @@ export const GUARD_NAV_ITEMS: NavItem[] = [
     icon: "checkin",
     group: "Guard Station",
     requiredPermission: "checkin:guard_assist",
+  },
+  {
+    label: "Currently Inside",
+    mobileLabel: "Inside",
+    href: "/currently-inside",
+    icon: "residents",
+    group: "Guard Station",
+    requiredPermission: "occupancy:read",
   },
   {
     label: "Logbook",

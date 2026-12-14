@@ -76,7 +76,7 @@ test.describe("Full Module & Scenario Integration Suite", () => {
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
     await context.grantPermissions(["geolocation"]);
-    await context.setGeolocation({ latitude: 14.5995, longitude: 120.9842 });
+    await context.setGeolocation({ latitude: 14.5995, longitude: 120.9842, accuracy: 10 });
 
     await page.request.post("/api/auth/preview-role", {
       data: { role: "homeowner" },
@@ -143,7 +143,7 @@ test.describe("Full Module & Scenario Integration Suite", () => {
       "Toyota Vios — ABC 1234",
     );
 
-    // Confirm Check-In (works even without browser GPS permission!)
+    // Confirm Check-In with a fresh browser location.
     await dialog.getByRole("button", { name: "Confirm Check-In" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(page.getByText(/1 Checked In/i)).toBeVisible();
@@ -162,6 +162,9 @@ test.describe("Full Module & Scenario Integration Suite", () => {
     await expect(
       page.getByRole("main").getByRole("heading", { name: /My Logbook/i }),
     ).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: "Checked Out" })).toContainText("Homeowner");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await expect(page.getByRole("main").getByText("Homeowner", { exact: true }).filter({ visible: true })).toBeVisible();
 
     expect(pageErrors).toEqual([]);
   });
@@ -183,6 +186,7 @@ test.describe("Full Module & Scenario Integration Suite", () => {
     await expect(
       page.getByRole("columnheader", { name: "Actions" }),
     ).toBeVisible();
+    await expect(page.getByRole("row").filter({ hasText: "Checked Out" }).first()).toContainText("Homeowner");
     const viewBtn = page
       .getByRole("main")
       .getByRole("button", { name: "View", exact: true })
@@ -194,8 +198,9 @@ test.describe("Full Module & Scenario Integration Suite", () => {
     const modal = page.getByRole("dialog");
     await expect(modal).toBeVisible();
     await expect(modal.getByText("Loading record details...")).toHaveCount(0, {
-      timeout: 15000,
+      timeout: 25000,
     });
+    await expect(modal.getByText(/Homeowner · Building/)).toBeVisible();
 
     // Verify all 5 tabs exist and switch cleanly
     for (const tabName of [
@@ -225,9 +230,10 @@ test.describe("Full Module & Scenario Integration Suite", () => {
     expect(pageErrors).toEqual([]);
   });
 
-  test("Scenario 4: Guard-Assisted Guest Check-In/Out and Group Resident Check-In/Out without QR or Guard GPS", async ({
+  test("Scenario 4: Guard-assisted guest and resident transactions with location verification", async ({
     page,
   }) => {
+    test.setTimeout(75_000);
     const pageErrors: string[] = [];
     page.on("pageerror", (err) => pageErrors.push(err.message));
 
@@ -235,6 +241,14 @@ test.describe("Full Module & Scenario Integration Suite", () => {
       data: { role: "admin" },
     });
 
+    await page.context().grantPermissions(["geolocation"]);
+    await page.context().setGeolocation({ latitude: 14.5995, longitude: 120.9842, accuracy: 10 });
+    const occupants = await page.context().newPage();
+    await occupants.setViewportSize({ width: 390, height: 844 });
+    await occupants.goto("/currently-inside");
+    await expect(occupants.getByRole("heading", { name: "Currently Inside" })).toBeVisible();
+    await occupants.getByLabel("Account type").selectOption("Guest");
+    await occupants.getByLabel("Search occupants").fill("Carlo Reyes");
     await page.goto("/check-in");
     await expect(
       page.getByRole("main").getByRole("heading", { name: "Check In / Check Out" }),
@@ -252,10 +266,20 @@ test.describe("Full Module & Scenario Integration Suite", () => {
       .first();
     await expect(firstHostOption).toBeVisible();
     await firstHostOption.click();
+    await expect(page.getByText(/Check-Out Already Recorded|No Active Check-In|Currently Inside/, { exact: true }).last()).toBeVisible();
 
-    await page
-      .getByRole("button", { name: "Register and Check In Guest" })
-      .click();
+    const registerGuest = page.getByRole("button", { name: "Register and Check In Guest" });
+    await page.context().setGeolocation({ latitude: 14.602, longitude: 120.9842, accuracy: 10 });
+    await registerGuest.click();
+    await expect(page.getByRole("status").filter({ hasText: "You are outside the 100-meter" })).toBeVisible();
+    await expect(occupants.getByText("Carlo Reyes", { exact: true })).toHaveCount(0);
+    await page.context().setGeolocation({ latitude: 14.5995, longitude: 120.9842, accuracy: 10 });
+
+    await registerGuest.click();
+    await occupants.bringToFront();
+    await expect(occupants.getByRole("row").filter({ hasText: "Carlo Reyes" })).toContainText("Guard assisted", { timeout: 10000 });
+    expect(await occupants.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await page.bringToFront();
 
     // Switch to Checked-In Guests tab and check out Carlo Reyes
     await page.getByRole("tab", { name: /Checked-In Guests/i }).click();
@@ -268,6 +292,9 @@ test.describe("Full Module & Scenario Integration Suite", () => {
       .first()
       .click();
     await expect(page.getByText("Carlo Reyes", { exact: true })).toHaveCount(0);
+    await occupants.bringToFront();
+    await expect(occupants.getByText("Carlo Reyes", { exact: true })).toHaveCount(0, { timeout: 10000 });
+    await occupants.close();
 
     // 2. Guard-Assisted Resident Group Check-In Modal
     await page.getByRole("tab", { name: /Residents/i }).click();

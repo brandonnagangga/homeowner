@@ -11,6 +11,7 @@ const PROTECTED_PREFIXES = [
   "/registrations",
   "/guests",
   "/check-in",
+  "/currently-inside",
   "/logbook",
   "/locations",
   "/reports",

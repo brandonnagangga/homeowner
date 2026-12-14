@@ -9,11 +9,9 @@ import {
 } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import {
-  evaluateReferenceDistance,
-  formatDistanceKm,
-  type LocationReading,
-} from "@/lib/geo";
+import { formatDistanceKm, type LocationReading } from "@/lib/geo";
+import { LOCATION_MESSAGES, PRESENCE_RADIUS_METERS } from "@/lib/geofence";
+import { commitPresence, requirePresenceLocation } from "@/services/presence-location.service";
 import {
   registerGuestVisit,
   type GuestVisitListItem,
@@ -166,7 +164,7 @@ export function ensurePreviewHomeownerSeed(): void {
       description: "Primary reference location for distance monitoring",
       latitude: 14.5995,
       longitude: 120.9842,
-      allowed_radius_meters: 50,
+      allowed_radius_meters: PRESENCE_RADIUS_METERS,
       allowed_transaction_type: "both",
       status: "active",
       created_at: now,
@@ -246,6 +244,7 @@ export async function getHomeownerPortalContext(
         .from("locations")
         .select("id, name, latitude, longitude, allowed_radius_meters, status")
         .eq("status", "active")
+        .order("created_at").order("id")
         .limit(1),
       supabase
         .from("homeowner_vehicles")
@@ -341,7 +340,7 @@ export async function getHomeownerPortalContext(
             name: String(activeLocation.name),
             latitude: Number(activeLocation.latitude),
             longitude: Number(activeLocation.longitude),
-            allowedRadiusMeters: Number(activeLocation.allowed_radius_meters),
+            allowedRadiusMeters: PRESENCE_RADIUS_METERS,
           }
         : null,
       currentEntryStatus: checkedInResidentIds.length > 0 ? "checked_in" : "checked_out",
@@ -465,7 +464,7 @@ export async function getHomeownerPortalContext(
           name: activeLocation.name,
           latitude: activeLocation.latitude,
           longitude: activeLocation.longitude,
-          allowedRadiusMeters: activeLocation.allowed_radius_meters,
+          allowedRadiusMeters: PRESENCE_RADIUS_METERS,
         }
       : null,
     currentEntryStatus: checkedInResidentIds.length > 0 ? "checked_in" : "checked_out",
@@ -492,6 +491,8 @@ export async function processHomeownerSelfCheckInOut(params: {
   action: "check_in" | "check_out";
   coordinates?: LocationReading | null;
   actorEmail: string;
+  actorId?: string;
+  deviceId?: string;
 }): Promise<{
   message: string;
   residentId: string;
@@ -522,20 +523,6 @@ export async function processHomeownerSelfCheckInOut(params: {
   } = params;
   if (homeownerId === PREVIEW_HOMEOWNER_ID) {
     ensurePreviewHomeownerSeed();
-  }
-
-  const validCoords =
-    coordinates &&
-    Number.isFinite(coordinates.latitude) &&
-    Number.isFinite(coordinates.longitude)
-      ? coordinates
-      : null;
-
-  if (!validCoords) {
-    throw new ServiceError(
-      "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
-      400,
-    );
   }
 
   const requestedResidentIds = Array.from(
@@ -581,6 +568,7 @@ export async function processHomeownerSelfCheckInOut(params: {
         .from("locations")
         .select("id, name, latitude, longitude, allowed_radius_meters")
         .eq("status", "active")
+        .order("created_at").order("id")
         .limit(1),
       requestedPetIds.length > 0
         ? supabase
@@ -689,22 +677,9 @@ export async function processHomeownerSelfCheckInOut(params: {
       : null;
 
     const refName = referenceLoc?.name ?? "No reference location configured";
-    const geo = evaluateReferenceDistance(
-      validCoords,
-      referenceLoc
-        ? { latitude: referenceLoc.latitude, longitude: referenceLoc.longitude }
-        : null,
-    );
-
-    const radiusKm = (referenceLoc?.allowed_radius_meters ?? 50) / 1000;
-    const isFarAway =
-      geo.distanceKm !== null && referenceLoc !== null && geo.distanceKm > radiusKm;
-    const distanceSummary =
-      geo.distanceKm !== null && referenceLoc !== null
-        ? isFarAway
-          ? `${geo.formattedDistance} far away from ${refName}`
-          : `At ${refName} (${geo.formattedDistance})`
-        : geo.formattedDistance;
+    const geo = requirePresenceLocation(coordinates, referenceLoc, new Date());
+    const isFarAway = false;
+    const distanceSummary = LOCATION_MESSAGES.within;
 
     const targetIds = targetResidents.map((r) => r.id);
     const { data: openLogs } = await supabase
@@ -774,32 +749,10 @@ export async function processHomeownerSelfCheckInOut(params: {
         };
       });
 
-      const { data: insertedLogs, error: insertErr } = await supabase
-        .from("resident_logs")
-        .insert(rowsToInsert)
-        .select("id");
-
-      if (insertErr) {
-        throw new ServiceError(
-          insertErr.code === "23505"
-            ? "One or more selected residents are already checked in."
-            : "Unable to record check-in. Try again.",
-          insertErr.code === "23505" ? 409 : 500,
-        );
-      }
-
-      if (selectedPets.length > 0 && insertedLogs && insertedLogs.length > 0) {
-        const petLinks = insertedLogs.flatMap((logRow) =>
-          selectedPets.map((pet) => ({
-            resident_log_id: String(logRow.id),
-            pet_id: pet.id,
-            event_type: "check_in",
-            snapshot_pet_name: pet.pet_name,
-            snapshot_pet_type: pet.pet_type,
-          })),
-        );
-        await supabase.from("resident_log_pets").insert(petLinks);
-      }
+      await commitPresence(params.actorId, "resident_in", geo, referenceLoc?.id, params.deviceId, {
+        rows: rowsToInsert,
+        pets: selectedPets.map(pet => ({ id: pet.id, name: pet.pet_name, type: pet.pet_type })),
+      });
 
       return {
         message: isFarAway
@@ -835,58 +788,31 @@ export async function processHomeownerSelfCheckInOut(params: {
       );
     }
 
-    const updatedLogIds: string[] = [];
-    for (const resident of targetResidents) {
-      const openLog = openLogByResident.get(resident.id)!;
-      const durationMinutes = Math.max(
-        0,
-        Math.round(
-          (now.getTime() - new Date(String(openLog.check_in_at)).getTime()) /
-            60000,
-        ),
-      );
-      const { error: updateErr } = await supabase
-        .from("resident_logs")
-        .update({
-          check_out_at: nowIso,
-          check_out_location_id: referenceLoc?.id ?? null,
-          snapshot_check_out_location: refName,
-          check_out_latitude: geo.latitude,
-          check_out_longitude: geo.longitude,
-          check_out_distance_km: geo.distanceKm,
-          check_out_accuracy_meters: geo.accuracyMeters,
-          check_out_location_availability: geo.availability,
-          check_out_group_id: groupId,
-          check_out_transport_mode: normalizedTransportMode,
-          check_out_transport_other: normalizedTransportOther,
-          check_out_vehicle_id: snapshotVehicleId,
-          snapshot_check_out_vehicle_name: snapshotVehicleName,
-          snapshot_check_out_vehicle_type: snapshotVehicleType,
-          snapshot_check_out_plate_number: snapshotVehiclePlate,
-          duration_minutes: durationMinutes,
-          entry_status: "checked_out",
-        })
-        .eq("id", openLog.id)
-        .eq("entry_status", "checked_in");
-
-      if (updateErr) {
-        throw new ServiceError("Unable to record check-out. Try again.", 500);
-      }
-      updatedLogIds.push(String(openLog.id));
-    }
-
-    if (selectedPets.length > 0 && updatedLogIds.length > 0) {
-      const petLinks = updatedLogIds.flatMap((logId) =>
-        selectedPets.map((pet) => ({
-          resident_log_id: logId,
-          pet_id: pet.id,
-          event_type: "check_out",
-          snapshot_pet_name: pet.pet_name,
-          snapshot_pet_type: pet.pet_type,
-        })),
-      );
-      await supabase.from("resident_log_pets").insert(petLinks);
-    }
+    const rows = targetResidents.map(resident => {
+      const openLog = openLogByResident.get(String(resident.id))!;
+      const durationMinutes = Math.max(0, Math.round((now.getTime() - new Date(String(openLog.check_in_at)).getTime()) / 60000));
+      return {
+        id: String(openLog.id), resident_id: String(resident.id),
+        check_out_at: nowIso,
+        check_out_location_id: referenceLoc?.id ?? null,
+        snapshot_check_out_location: refName,
+        check_out_latitude: geo.latitude,
+        check_out_longitude: geo.longitude,
+        check_out_distance_km: geo.distanceKm,
+        check_out_accuracy_meters: geo.accuracyMeters,
+        check_out_location_availability: geo.availability,
+        check_out_group_id: groupId,
+        check_out_transport_mode: normalizedTransportMode,
+        check_out_transport_other: normalizedTransportOther,
+        check_out_vehicle_id: snapshotVehicleId,
+        snapshot_check_out_vehicle_name: snapshotVehicleName,
+        snapshot_check_out_vehicle_type: snapshotVehicleType,
+        snapshot_check_out_plate_number: snapshotVehiclePlate,
+        duration_minutes: durationMinutes,
+        entry_status: "checked_out",
+      };
+    });
+    await commitPresence(params.actorId, "resident_out", geo, referenceLoc?.id, params.deviceId, { rows, pets: selectedPets.map(pet => ({ id: pet.id, name: pet.pet_name, type: pet.pet_type })) });
 
     return {
       message: isFarAway
@@ -971,23 +897,9 @@ export async function processHomeownerSelfCheckInOut(params: {
   const referenceLoc = store.locations.find((l) => l.status === "active") ?? null;
   const refName = referenceLoc?.name ?? "No reference location configured";
 
-  // Non-restrictive Haversine distance monitoring: calculates km from set location
-  const geo = evaluateReferenceDistance(
-    validCoords,
-    referenceLoc
-      ? { latitude: referenceLoc.latitude, longitude: referenceLoc.longitude }
-      : null,
-  );
-
-  const radiusKm = (referenceLoc?.allowed_radius_meters ?? 50) / 1000;
-  const isFarAway =
-    geo.distanceKm !== null && referenceLoc !== null && geo.distanceKm > radiusKm;
-  const distanceSummary =
-    geo.distanceKm !== null && referenceLoc !== null
-      ? isFarAway
-        ? `${geo.formattedDistance} far away from ${refName}`
-        : `At ${refName} (${geo.formattedDistance})`
-      : geo.formattedDistance;
+  const geo = requirePresenceLocation(coordinates, referenceLoc, new Date());
+  const isFarAway = false;
+  const distanceSummary = LOCATION_MESSAGES.within;
 
   const todayDate = nowIso.slice(0, 10);
   const targetIds = targetResidents.map((r) => r.id);
@@ -1047,6 +959,7 @@ export async function processHomeownerSelfCheckInOut(params: {
         check_in_distance_km: geo.distanceKm,
         check_in_accuracy_meters: geo.accuracyMeters,
         check_in_location_availability: geo.availability,
+        check_in_device_id: params.deviceId ?? null,
         check_out_at: null,
         check_out_location_id: null,
         snapshot_check_out_location: null,
@@ -1155,6 +1068,9 @@ export async function processHomeownerSelfCheckInOut(params: {
       ),
     );
     openLog.check_out_at = nowIso;
+    openLog.check_out_device_id = params.deviceId ?? null;
+    openLog.check_out_recording_method = "self_service";
+    openLog.check_out_recorded_by_name = params.actorEmail;
     openLog.check_out_location_id = referenceLoc?.id ?? null;
     openLog.snapshot_check_out_location = refName;
     openLog.check_out_latitude = geo.latitude;

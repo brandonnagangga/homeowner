@@ -92,7 +92,14 @@ export interface PreviewCorrectionItem {
   newCheckOutAt: string | null;
 }
 
-export interface PreviewResidentLogRow {
+export interface PresenceDeviceMetadata {
+  check_in_device_id?: string | null;
+  check_out_device_id?: string | null;
+  check_out_recording_method?: "self_service" | "guard_assisted" | null;
+  check_out_recorded_by_name?: string | null;
+}
+
+export interface PreviewResidentLogRow extends PresenceDeviceMetadata {
   id: string;
   resident_id: string;
   unit_id: string | null;
@@ -146,7 +153,7 @@ export interface PreviewResidentLogRow {
   updated_at: string;
 }
 
-export interface PreviewGuestLogRow {
+export interface PreviewGuestLogRow extends PresenceDeviceMetadata {
   id: string;
   guest_visit_id: string;
   guest_id: string;
@@ -204,7 +211,7 @@ export interface PreviewGuestLogRow {
   updated_at: string;
 }
 
-export interface PreviewHistoricalResidentLogRow {
+export interface PreviewHistoricalResidentLogRow extends PresenceDeviceMetadata {
   id: string;
   original_record_id: string;
   resident_id: string | null;
@@ -243,7 +250,7 @@ export interface PreviewHistoricalResidentLogRow {
   imported_at: string;
 }
 
-export interface PreviewHistoricalGuestLogRow {
+export interface PreviewHistoricalGuestLogRow extends PresenceDeviceMetadata {
   id: string;
   original_record_id: string;
   guest_id: string | null;
