@@ -6,6 +6,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { PageHeaderHelp } from "@/components/ui/page-header-help";
+import { PersonTypeBadge } from "@/components/ui/person-type-badge";
 import {
   Table,
   TableBody,
@@ -34,7 +35,7 @@ export default async function HomeownerLogbookPage() {
       <PageHeaderHelp
         eyebrow={`Building ${context.buildingNo} · Unit ${context.unitNo}`}
         title="My Logbook"
-        helpText="View your household check-in and check-out history and guests recorded by the guard for your unit in Philippine Time (PHT)."
+        helpText="View check-ins and check-outs for your household and guests in Philippine Time (PHT)."
       />
 
       {/* Household Resident Logs */}
@@ -60,7 +61,7 @@ export default async function HomeownerLogbookPage() {
                         <p className="text-sm font-bold text-[#111827]">
                           {l.snapshot_resident_name}
                         </p>
-                        <p className="text-xs font-medium text-[#4B5563]">{personTypes.get(l.resident_id) ?? "Type unavailable"}</p>
+                        <PersonTypeBadge type={personTypes.get(l.resident_id)} className="mt-0.5" />
                         <p className="text-xs font-medium text-[#4B5563]">
                           {l.snapshot_reference_location ??
                             l.snapshot_check_in_location}
@@ -129,7 +130,7 @@ export default async function HomeownerLogbookPage() {
                       <TableRow key={l.id}>
                         <TableCell className="font-semibold">
                           {l.snapshot_resident_name}
-                          <div className="text-xs font-medium text-[#4B5563]">{personTypes.get(l.resident_id) ?? "Type unavailable"}</div>
+                          <div className="mt-1"><PersonTypeBadge type={personTypes.get(l.resident_id)} /></div>
                         </TableCell>
                         <TableCell className="whitespace-nowrap text-xs font-medium text-[#15803D]">
                           {formatPhDateTime(l.check_in_at)}
@@ -186,8 +187,7 @@ export default async function HomeownerLogbookPage() {
         <CardContent className="p-0">
           {context.guestLogs.length === 0 ? (
             <div className="px-6 py-8 text-center text-sm text-[#64748B]">
-              No guest check-in records yet. Guests recorded by the guard for
-              your household will appear here.
+              No guest check-in records yet.
             </div>
           ) : (
             <>
@@ -200,6 +200,7 @@ export default async function HomeownerLogbookPage() {
                         <p className="text-sm font-bold text-[#111827]">
                           {g.snapshot_guest_name}
                         </p>
+                        <PersonTypeBadge type="Guest" className="mt-0.5" />
                         <p className="text-xs font-medium text-[#4B5563]">
                           {g.snapshot_purpose_of_visit} · Host:{" "}
                           {g.snapshot_host_resident_name}
@@ -256,6 +257,7 @@ export default async function HomeownerLogbookPage() {
                       <TableRow key={g.id}>
                         <TableCell className="font-semibold">
                           {g.snapshot_guest_name}
+                          <div className="mt-1"><PersonTypeBadge type="Guest" /></div>
                         </TableCell>
                         <TableCell className="text-xs font-medium text-[#111827]">
                           {g.snapshot_host_resident_name}
@@ -272,7 +274,7 @@ export default async function HomeownerLogbookPage() {
                             : "—"}
                         </TableCell>
                         <TableCell className="text-xs text-[#4B5563]">
-                          {g.recorded_by_name ?? "Guard"}
+                          {g.recorded_by_name ?? (g.recording_method === "self_service" ? "Homeowner" : "Guard")}
                         </TableCell>
                         <TableCell>
                           <Badge

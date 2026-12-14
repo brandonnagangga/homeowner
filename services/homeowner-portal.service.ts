@@ -3,6 +3,8 @@ import { isSetupPreviewAllowed, PREVIEW_HOMEOWNER_ID } from "@/lib/auth";
 import {
   getPreviewStore,
   type PreviewGuestLogRow,
+  type PreviewGuestRow,
+  type PreviewGuestVisitRow,
   type PreviewHomeownerPetRow,
   type PreviewHomeownerVehicleRow,
   type PreviewResidentLogRow,
@@ -22,7 +24,7 @@ import {
 } from "@/services/property.service";
 import { createResident } from "@/services/resident.service";
 import type { ResidentRow, TransportMode } from "@/types/database";
-import type { RegisterGuestVisitInput } from "@/validations/guest";
+import { accompanyingGuestsSchema, type AccompanyingGuest, type RegisterGuestVisitInput } from "@/validations/guest";
 import type { CreateResidentInput } from "@/validations/resident";
 
 export interface HomeownerPortalContext {
@@ -480,17 +482,136 @@ export async function getHomeownerPortalContext(
   };
 }
 
+function preparePreviewAccompanyingGuests(
+  store: ReturnType<typeof getPreviewStore>,
+  host: ResidentRow,
+  guests: AccompanyingGuest[],
+  { now, geo, locationId, locationName, deviceId, actorEmail, actorName }: {
+    now: Date;
+    geo: ReturnType<typeof requirePresenceLocation>;
+    locationId: string | null;
+    locationName: string;
+    deviceId: string | null;
+    actorEmail: string;
+    actorName: string | null;
+  },
+) {
+  const unit = store.units.find((row) => row.id === host.unit_id);
+  const building = store.buildings.find((row) => row.id === unit?.building_id);
+  if (!unit || !building) throw new ServiceError("Host resident unit not found.", 400);
+
+  const nowIso = now.toISOString();
+  const validUntil = new Date(now.getTime() + 12 * 60 * 60 * 1000).toISOString();
+  const visitDate = now.toLocaleDateString("en-CA", { timeZone: "Asia/Manila" });
+  const hostName = formatPersonFullName(host);
+  const seenGuests = new Set<string>();
+  const openGuestIds = new Set(store.guestLogs.filter((log) =>
+    log.entry_status === "checked_in" && log.check_out_at === null,
+  ).map((log) => log.guest_id));
+
+  return guests.map(({ firstName, lastName, mobileNumber }) => {
+    const name = `${firstName} ${lastName}`.trim().toLowerCase();
+    const phone = mobileNumber || null;
+    const key = `${name}:${phone ?? ""}`;
+    const matches = store.guests.filter((guest) =>
+      `${guest.first_name} ${guest.last_name}`.trim().toLowerCase() === name && guest.mobile_number === phone,
+    );
+    if (seenGuests.has(key) || matches.some((guest) => openGuestIds.has(guest.id))) {
+      throw new ServiceError("This guest is already checked in.", 409);
+    }
+    seenGuests.add(key);
+
+    const existingGuest = matches[0];
+    const guest: PreviewGuestRow = existingGuest ?? {
+      id: crypto.randomUUID(),
+      guest_code: `GST-${crypto.randomBytes(6).toString("hex").toUpperCase()}`,
+      first_name: firstName,
+      last_name: lastName,
+      mobile_number: phone,
+      middle_name: null,
+      suffix: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    const visit: PreviewGuestVisitRow = {
+      id: crypto.randomUUID(),
+      visit_code: `VIS-${crypto.randomBytes(6).toString("hex").toUpperCase()}`,
+      guest_id: guest.id,
+      host_resident_id: host.id,
+      unit_id: unit.id,
+      snapshot_host_name: hostName,
+      snapshot_building_no: building.building_no,
+      snapshot_unit_no: unit.unit_no,
+      purpose_of_visit: "Personal Visit",
+      purpose_notes: null,
+      expected_visit_date: visitDate,
+      valid_from: nowIso,
+      valid_until: validUntil,
+      visit_status: "checked_in",
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    const log: PreviewGuestLogRow = {
+      id: crypto.randomUUID(),
+      guest_visit_id: visit.id,
+      guest_id: guest.id,
+      host_resident_id: host.id,
+      snapshot_guest_code: guest.guest_code,
+      snapshot_guest_name: formatPersonFullName(guest),
+      snapshot_host_resident_code: host.resident_code,
+      snapshot_host_resident_name: hostName,
+      snapshot_building_no: visit.snapshot_building_no,
+      snapshot_unit_no: visit.snapshot_unit_no,
+      snapshot_purpose_of_visit: visit.purpose_of_visit,
+      check_in_at: nowIso,
+      check_in_location_id: locationId,
+      snapshot_check_in_location: locationName,
+      check_in_latitude: null,
+      check_in_longitude: null,
+      check_in_distance_km: geo.distanceKm,
+      check_in_accuracy_meters: geo.accuracyMeters,
+      check_in_location_availability: geo.availability,
+      check_in_device_id: deviceId,
+      snapshot_reference_location: locationName,
+      check_out_at: null,
+      check_out_location_id: null,
+      snapshot_check_out_location: null,
+      check_out_latitude: null,
+      check_out_longitude: null,
+      check_out_distance_km: null,
+      check_out_accuracy_meters: null,
+      check_out_location_availability: null,
+      duration_minutes: null,
+      entry_status: "checked_in",
+      recording_method: "self_service",
+      recorded_by_name: actorName,
+      verification_method: "self_service",
+      location_verification_status: "verified",
+      processed_by: actorEmail,
+      manual_reason: null,
+      correction_history: [],
+      record_version: 1,
+      exported_batch_id: null,
+      created_at: nowIso,
+      updated_at: nowIso,
+    };
+    return { newGuest: existingGuest ? null : guest, visit, log };
+  });
+}
+
 export async function processHomeownerSelfCheckInOut(params: {
   homeownerId: string;
   residentId?: string;
   residentIds?: string[];
   petIds?: string[];
+  guests?: AccompanyingGuest[];
   transportMode?: TransportMode;
   transportOther?: string;
   vehicleId?: string | null;
   action: "check_in" | "check_out";
   coordinates?: LocationReading | null;
   actorEmail: string;
+  actorName?: string;
   actorId?: string;
   deviceId?: string;
 }): Promise<{
@@ -514,6 +635,7 @@ export async function processHomeownerSelfCheckInOut(params: {
     residentId,
     residentIds,
     petIds = [],
+    guests = [],
     transportMode,
     transportOther,
     vehicleId,
@@ -521,6 +643,9 @@ export async function processHomeownerSelfCheckInOut(params: {
     coordinates,
     actorEmail,
   } = params;
+  if (guests.length > 0 && (action !== "check_in" || !accompanyingGuestsSchema.safeParse(guests).success)) {
+    throw new ServiceError("Enter valid accompanying guest details for check-in.", 400);
+  }
   if (homeownerId === PREVIEW_HOMEOWNER_ID) {
     ensurePreviewHomeownerSeed();
   }
@@ -549,6 +674,9 @@ export async function processHomeownerSelfCheckInOut(params: {
   const groupId = crypto.randomUUID();
   const now = new Date();
   const nowIso = now.toISOString();
+  const guestMessage = guests.length > 0
+    ? ` ${guests.length} ${guests.length === 1 ? "guest checked in" : "guests checked in"} with you.`
+    : "";
 
   if (!isPreviewModeActive()) {
     const supabase = await createServerSupabaseClient();
@@ -719,6 +847,7 @@ export async function processHomeownerSelfCheckInOut(params: {
           unitNo: "—",
         };
         return {
+          id: crypto.randomUUID(),
           resident_id: resident.id,
           unit_id: resident.unit_id,
           snapshot_resident_code: resident.resident_code,
@@ -749,15 +878,23 @@ export async function processHomeownerSelfCheckInOut(params: {
         };
       });
 
-      await commitPresence(params.actorId, "resident_in", geo, referenceLoc?.id, params.deviceId, {
-        rows: rowsToInsert,
-        pets: selectedPets.map(pet => ({ id: pet.id, name: pet.pet_name, type: pet.pet_type })),
-      });
+      await commitPresence(
+        params.actorId,
+        guests.length > 0 ? "resident_in_with_guests" : "resident_in",
+        geo,
+        referenceLoc?.id,
+        params.deviceId,
+        {
+          rows: rowsToInsert,
+          pets: selectedPets.map(pet => ({ id: pet.id, name: pet.pet_name, type: pet.pet_type })),
+          guests,
+        },
+      );
 
       return {
         message: isFarAway
           ? `Check-in successful. ${displayNames} (${distanceSummary}).`
-          : `Check-in successful for ${displayNames}.`,
+          : `Check-in successful for ${displayNames}.${guestMessage}`,
         residentId: targetResidents[0].id,
         residentIds: targetIds,
         residentName: targetNames[0],
@@ -937,6 +1074,13 @@ export async function processHomeownerSelfCheckInOut(params: {
       );
     }
 
+    const accompanying = guests.length > 0
+      ? preparePreviewAccompanyingGuests(store, targetResidents[0], guests, {
+          now, geo, locationId: referenceLoc?.id ?? null, locationName: refName,
+          deviceId: params.deviceId ?? null, actorEmail, actorName: params.actorName ?? null,
+        })
+      : [];
+
     for (const resident of targetResidents) {
       const unit = store.units.find((u) => u.id === resident.unit_id);
       const building = unit
@@ -1012,6 +1156,12 @@ export async function processHomeownerSelfCheckInOut(params: {
       }
     }
 
+    for (const { newGuest, visit, log } of accompanying) {
+      if (newGuest) store.guests.unshift(newGuest);
+      store.guestVisits.unshift(visit);
+      store.guestLogs.unshift(log);
+    }
+
     let summary = store.dailySummaries.find((s) => s.summary_date === todayDate);
     if (!summary) {
       summary = {
@@ -1024,11 +1174,12 @@ export async function processHomeownerSelfCheckInOut(params: {
       store.dailySummaries.push(summary);
     }
     summary.resident_check_in_count += targetResidents.length;
+    summary.guest_check_in_count += accompanying.length;
 
     return {
       message: isFarAway
         ? `Check-in successful. ${displayNames} (${distanceSummary}).`
-        : `Check-in successful for ${displayNames}.`,
+        : `Check-in successful for ${displayNames}.${guestMessage}`,
       residentId: targetResidents[0].id,
       residentIds: targetIds,
       residentName: targetNames[0],

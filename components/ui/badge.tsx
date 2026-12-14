@@ -10,7 +10,7 @@ const badgeVariants = cva(
         success: "border-[#BBF7D0] bg-[#DCFCE7] text-[#15803D]",
         warning: "border-[#FDE68A] bg-[#FEF3C7] text-[#B45309]",
         error: "border-[#FECACA] bg-[#FEE2E2] text-[#DC2626]",
-        info: "border-[#BFDBFE] bg-[#DBEAFE] text-[#2563EB]",
+        info: "border-[#BFDBFE] bg-[#DBEAFE] text-[#1E40AF]",
         neutral: "border-[#E5E7EB] bg-[#F5F8F6] text-[#1F2937]",
       },
     },

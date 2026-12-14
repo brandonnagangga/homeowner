@@ -5,6 +5,7 @@ import { checkRateLimit } from "@/lib/rate-limit";
 import { processHomeownerSelfCheckInOut } from "@/services/homeowner-portal.service";
 import { ServiceError } from "@/services/property.service";
 import { PresenceLocationError } from "@/services/presence-location.service";
+import { accompanyingGuestsSchema } from "@/validations/guest";
 
 const selfCheckInSchema = z
   .object({
@@ -12,6 +13,7 @@ const selfCheckInSchema = z
     residentId: z.string().uuid().optional(),
     residentIds: z.array(z.string().uuid()).min(1).max(20).optional(),
     petIds: z.array(z.string().uuid()).max(20).optional(),
+    guests: accompanyingGuestsSchema.optional(),
     transportMode: z
       .enum(["registered_vehicle", "public_transport", "walking", "other"])
       .optional(),
@@ -29,6 +31,13 @@ const selfCheckInSchema = z
       .optional(),
   })
   .superRefine((val, ctx) => {
+    if (val.guests && val.action !== "check_in") {
+      ctx.addIssue({
+        code: "custom",
+        message: "You can add accompanying guests during check-in.",
+        path: ["guests"],
+      });
+    }
     if (val.transportMode === "registered_vehicle" && !val.vehicleId) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
@@ -123,6 +132,7 @@ export async function POST(request: NextRequest) {
       residentId: parsed.data.residentId,
       residentIds: parsed.data.residentIds,
       petIds: parsed.data.petIds,
+      guests: parsed.data.guests,
       transportMode: parsed.data.transportMode,
       transportOther: parsed.data.transportOther,
       vehicleId: parsed.data.vehicleId ?? null,
@@ -131,6 +141,7 @@ export async function POST(request: NextRequest) {
       deviceId: parsed.data.deviceId,
       actorId: context.profile.id,
       actorEmail: context.profile.email,
+      actorName: context.profile.full_name,
     });
     return NextResponse.json({ data: result });
   } catch (error) {

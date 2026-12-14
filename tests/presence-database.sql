@@ -156,6 +156,7 @@ begin
     raise exception 'Guard must see active attendance only for the assigned building';
   end if;
   if has_function_privilege(current_user, 'public.commit_presence(uuid,text,jsonb)', 'EXECUTE')
+    or has_function_privilege(current_user, 'public.commit_homeowner_guest_check_in(uuid,jsonb)', 'EXECUTE')
     or has_table_privilege(current_user, 'public.resident_logs', 'INSERT') then
     raise exception 'Guard can bypass the server checks';
   end if;
@@ -172,6 +173,63 @@ do $$
 begin
   if exists (select 1 from public.presence_events) then
     raise exception 'Homeowner can read private device evidence';
+  end if;
+end $$;
+
+set local role service_role;
+do $$
+declare
+  owner uuid := '10000000-0000-4000-8000-000000000003';
+  guard uuid := '10000000-0000-4000-8000-000000000002';
+  host uuid := '50000000-0000-4000-8000-000000000001';
+  host_log uuid := gen_random_uuid();
+  guest_log uuid;
+  visit uuid;
+  payload jsonb;
+begin
+  payload := jsonb_build_object('evidence', pg_temp.evidence(100), 'rows', jsonb_build_array(jsonb_build_object(
+    'id', host_log, 'resident_id', host, 'unit_id', '40000000-0000-4000-8000-000000000001',
+    'snapshot_resident_code', 'TEST-RES-1', 'snapshot_resident_name', 'Test Host',
+    'snapshot_building_no', 'A', 'snapshot_unit_no', '101', 'snapshot_check_in_location', 'Test Gate',
+    'verification_method', 'self_service', 'recording_method', 'self_service')),
+    'guests', '[{"firstName":"Accompanying","lastName":"Guest"},
+                {"firstName":"Test","lastName":"Visitor","mobileNumber":"09000000000"}]'::jsonb);
+  begin
+    perform public.commit_homeowner_guest_check_in(guard, payload);
+    raise exception 'Accepted guest group submission by a guard';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.commit_homeowner_guest_check_in(owner, payload);
+    raise exception 'Accepted a group that includes a guest already inside';
+  exception when unique_violation then null;
+  end;
+  if exists (select 1 from public.resident_logs where id = host_log)
+    or exists (select 1 from public.guests where first_name = 'Accompanying') then
+    raise exception 'A failed guest entry left partial check-in records';
+  end if;
+  payload := payload || '{"guests":[{"firstName":"Accompanying","lastName":"Guest"}]}'::jsonb;
+  begin
+    perform public.commit_homeowner_guest_check_in(owner, payload || jsonb_build_object('evidence', pg_temp.evidence(101)));
+    raise exception 'Accepted a guest group outside the geofence';
+  exception when raise_exception then
+    if sqlerrm not like 'You are outside%' then raise; end if;
+  end;
+  perform public.commit_homeowner_guest_check_in(owner, payload);
+  select l.id, v.id into strict guest_log, visit from public.guest_logs l
+    join public.guest_visits v on v.id = l.guest_visit_id
+    join public.presence_events e on e.guest_log_id = l.id
+    join public.presence_events h on h.resident_log_id = host_log
+    where l.snapshot_guest_name = 'Accompanying Guest' and v.visit_status = 'checked_in'
+      and l.host_resident_id = host and l.recording_method = 'self_service'
+      and l.check_in_latitude is null and l.check_in_longitude is null
+      and e.actor_id = owner and e.host_status = 'inside' and e.device_id = h.device_id
+      and e.measured_at = h.measured_at and e.distance_meters = h.distance_meters;
+  perform public.commit_presence(guard, 'guest_out', jsonb_build_object('rows', jsonb_build_array(
+    jsonb_build_object('id', guest_log, 'guest_visit_id', visit, 'entry_status', 'checked_out')),
+    'evidence', pg_temp.evidence(50)));
+  if not exists (select 1 from public.guest_visits where id = visit and visit_status = 'completed') then
+    raise exception 'Guard could not check out the accompanying guest';
   end if;
 end $$;
 rollback;
