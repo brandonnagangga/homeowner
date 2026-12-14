@@ -2,7 +2,13 @@
 
 import * as React from "react";
 import Link from "next/link";
-import { BarChart3, Download, FileSpreadsheet, Printer } from "lucide-react";
+import {
+  BarChart3,
+  Download,
+  FileSpreadsheet,
+  Loader2,
+  Printer,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -12,6 +18,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { TablePagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -42,6 +49,8 @@ export function ReportsView({
     "resident_masterlist",
   );
   const [exporting, setExporting] = React.useState(false);
+  const [currentPage, setCurrentPage] = React.useState(1);
+  const PAGE_SIZE = 10;
 
   const openResidents = logbook.residentLogs.filter(
     (l) => l.entry_status === "checked_in" && l.check_out_at === null,
@@ -197,7 +206,11 @@ export function ReportsView({
             onClick={handleExportExcel}
             disabled={exporting}
           >
-            <Download className="h-4 w-4" />
+            {exporting ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Download className="h-4 w-4" />
+            )}
             <span>{exporting ? "Exporting..." : "Export Excel"}</span>
           </Button>
           <Button asChild variant="secondary">
@@ -282,6 +295,7 @@ export function ReportsView({
         </CardHeader>
         <CardContent className="p-0">
           {reportType === "resident_masterlist" ? (
+            <>
             <Table>
               <TableHeader>
                 <TableRow>
@@ -304,7 +318,20 @@ export function ReportsView({
                     </TableCell>
                   </TableRow>
                 ) : (
-                  residents.map((r) => (
+                  residents
+                    .slice(
+                      (Math.min(
+                        currentPage,
+                        Math.max(1, Math.ceil(residents.length / PAGE_SIZE)),
+                      ) -
+                        1) *
+                        PAGE_SIZE,
+                      Math.min(
+                        currentPage,
+                        Math.max(1, Math.ceil(residents.length / PAGE_SIZE)),
+                      ) * PAGE_SIZE,
+                    )
+                    .map((r) => (
                     <TableRow key={r.id}>
                       <TableCell className="font-mono text-xs">
                         {r.resident_code}
@@ -328,6 +355,13 @@ export function ReportsView({
                 )}
               </TableBody>
             </Table>
+            <TablePagination
+              totalItems={residents.length}
+              pageSize={PAGE_SIZE}
+              currentPage={currentPage}
+              onPageChange={setCurrentPage}
+            />
+            </>
           ) : reportType === "resident_activity" ||
             reportType === "residents_checked_in" ? (
             <Table>

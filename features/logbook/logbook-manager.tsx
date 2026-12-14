@@ -26,6 +26,7 @@ import {
 import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { TablePagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -64,6 +65,9 @@ export function LogbookManager({
     | "duration_desc"
   >("check_in_desc");
   const [selectedLogId, setSelectedLogId] = React.useState<string | null>(null);
+  const [residentPage, setResidentPage] = React.useState(1);
+  const [guestPage, setGuestPage] = React.useState(1);
+  const PAGE_SIZE = 10;
 
   // Weekly Export panel
   const [showExportPanel, setShowExportPanel] = React.useState(false);
@@ -325,6 +329,24 @@ export function LogbookManager({
         return (b.duration_minutes ?? -1) - (a.duration_minutes ?? -1);
       return b.check_in_at.localeCompare(a.check_in_at);
     });
+
+  const safeResidentPage = Math.min(
+    residentPage,
+    Math.max(1, Math.ceil(filteredResidentLogs.length / PAGE_SIZE)),
+  );
+  const paginatedResidentLogs = filteredResidentLogs.slice(
+    (safeResidentPage - 1) * PAGE_SIZE,
+    safeResidentPage * PAGE_SIZE,
+  );
+
+  const safeGuestPage = Math.min(
+    guestPage,
+    Math.max(1, Math.ceil(filteredGuestLogs.length / PAGE_SIZE)),
+  );
+  const paginatedGuestLogs = filteredGuestLogs.slice(
+    (safeGuestPage - 1) * PAGE_SIZE,
+    safeGuestPage * PAGE_SIZE,
+  );
 
   return (
     <div className="space-y-5">
@@ -633,7 +655,7 @@ export function LogbookManager({
           <Card>
             {/* Mobile Card View (Zero Horizontal Scroll) */}
             <div className="divide-y divide-[#E5E7EB] md:hidden">
-              {filteredResidentLogs.map((l) => (
+              {paginatedResidentLogs.map((l) => (
                 <div key={l.id} className="space-y-2 p-4 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -743,7 +765,7 @@ export function LogbookManager({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredResidentLogs.map((l) => (
+                  {paginatedResidentLogs.map((l) => (
                     <TableRow key={l.id}>
                       <TableCell className="font-semibold">
                         <div>{l.snapshot_resident_name}</div>
@@ -845,6 +867,12 @@ export function LogbookManager({
                 </TableBody>
               </Table>
             </div>
+            <TablePagination
+              totalItems={filteredResidentLogs.length}
+              pageSize={PAGE_SIZE}
+              currentPage={safeResidentPage}
+              onPageChange={setResidentPage}
+            />
           </Card>
         )
       ) : null}
@@ -861,7 +889,7 @@ export function LogbookManager({
           <Card>
             {/* Mobile Card View for Guest Logs */}
             <div className="divide-y divide-[#E5E7EB] md:hidden">
-              {filteredGuestLogs.map((l) => (
+              {paginatedGuestLogs.map((l) => (
                 <div key={l.id} className="space-y-2 p-4 text-xs">
                   <div className="flex items-start justify-between gap-2">
                     <div>
@@ -935,7 +963,7 @@ export function LogbookManager({
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {filteredGuestLogs.map((l) => (
+                  {paginatedGuestLogs.map((l) => (
                     <TableRow key={l.id}>
                       <TableCell className="font-semibold">
                         {l.snapshot_guest_name}
@@ -990,6 +1018,12 @@ export function LogbookManager({
                 </TableBody>
               </Table>
             </div>
+            <TablePagination
+              totalItems={filteredGuestLogs.length}
+              pageSize={PAGE_SIZE}
+              currentPage={safeGuestPage}
+              onPageChange={setGuestPage}
+            />
           </Card>
         )
       ) : null}

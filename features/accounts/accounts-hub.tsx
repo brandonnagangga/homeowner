@@ -10,6 +10,7 @@ import {
   Eye,
   EyeOff,
   KeyRound,
+  Loader2,
   Search,
   ShieldCheck,
   Users,
@@ -32,6 +33,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeaderHelp } from "@/components/ui/page-header-help";
+import { TablePagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -73,6 +75,13 @@ export function AccountsHub({
   const [accountFilter, setAccountFilter] = React.useState<
     "all" | "same_unit" | "unverified_email" | "unverified_property"
   >("all");
+  const [accountsPage, setAccountsPage] = React.useState(1);
+  const [residentsPage, setResidentsPage] = React.useState(1);
+  const [guardsPage, setGuardsPage] = React.useState(1);
+  const [busyAccountKey, setBusyAccountKey] = React.useState<string | null>(
+    null,
+  );
+  const PAGE_SIZE = 10;
 
   // Create Guard / Admin Account form
   const [guardName, setGuardName] = React.useState("");
@@ -190,59 +199,74 @@ export function AccountsHub({
   }
 
   async function handleToggleAccount(account: AccountSummaryRow) {
-    const res = await fetch("/api/staff", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: account.id, isActive: !account.is_active }),
-    });
-    const payload = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setFeedback({
-        type: "error",
-        text: payload.error ?? "Unable to update account status.",
+    const key = `${account.id}:toggle`;
+    if (busyAccountKey === key) return;
+    setBusyAccountKey(key);
+    try {
+      const res = await fetch("/api/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: account.id, isActive: !account.is_active }),
       });
-      return;
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to update account status.",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text: `${account.full_name} is now ${!account.is_active ? "active" : "suspended"}.`,
+      });
+      await refreshAccounts();
+    } finally {
+      setBusyAccountKey(null);
     }
-    setFeedback({
-      type: "success",
-      text: `${account.full_name} is now ${!account.is_active ? "active" : "suspended"}.`,
-    });
-    await refreshAccounts();
   }
 
   async function handleTogglePropertyVerification(account: AccountSummaryRow) {
-    const nextStatus =
-      account.property_verification_status === "verified"
-        ? "not_verified"
-        : "verified";
-    const res = await fetch("/api/staff", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id: account.id,
-        propertyVerificationStatus: nextStatus,
-      }),
-    });
-    const payload = (await res.json()) as { error?: string };
-    if (!res.ok) {
-      setFeedback({
-        type: "error",
-        text: payload.error ?? "Unable to update property verification.",
+    const key = `${account.id}:verify`;
+    if (busyAccountKey === key) return;
+    setBusyAccountKey(key);
+    try {
+      const nextStatus =
+        account.property_verification_status === "verified"
+          ? "not_verified"
+          : "verified";
+      const res = await fetch("/api/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id: account.id,
+          propertyVerificationStatus: nextStatus,
+        }),
       });
-      return;
+      const payload = (await res.json()) as { error?: string };
+      if (!res.ok) {
+        setFeedback({
+          type: "error",
+          text: payload.error ?? "Unable to update property verification.",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text:
+          nextStatus === "verified"
+            ? `Property verified for ${account.full_name}.`
+            : `Property marked as not verified for ${account.full_name}.`,
+      });
+      await refreshAccounts();
+    } finally {
+      setBusyAccountKey(null);
     }
-    setFeedback({
-      type: "success",
-      text:
-        nextStatus === "verified"
-          ? `Property verified for ${account.full_name}.`
-          : `Property marked as not verified for ${account.full_name}.`,
-    });
-    await refreshAccounts();
   }
 
   const activeAccounts = accounts.filter((a) => a.is_active);
   const suspendedAccounts = accounts.filter((a) => !a.is_active);
+  const guardAccounts = accounts.filter((a) => a.role === "staff");
 
   // Detect accounts sharing the same Building + Unit (e.g., duplicate registrations or multiple residents in one unit)
   const unitKeyFor = (acc: AccountSummaryRow): string | null => {
@@ -300,6 +324,33 @@ export function AccountsHub({
       }
       return 0;
     });
+
+  const safeAccountsPage = Math.min(
+    accountsPage,
+    Math.max(1, Math.ceil(displayedAccounts.length / PAGE_SIZE)),
+  );
+  const paginatedAccounts = displayedAccounts.slice(
+    (safeAccountsPage - 1) * PAGE_SIZE,
+    safeAccountsPage * PAGE_SIZE,
+  );
+
+  const safeResidentsPage = Math.min(
+    residentsPage,
+    Math.max(1, Math.ceil(initialResidents.length / PAGE_SIZE)),
+  );
+  const paginatedResidents = initialResidents.slice(
+    (safeResidentsPage - 1) * PAGE_SIZE,
+    safeResidentsPage * PAGE_SIZE,
+  );
+
+  const safeGuardsPage = Math.min(
+    guardsPage,
+    Math.max(1, Math.ceil(guardAccounts.length / PAGE_SIZE)),
+  );
+  const paginatedGuards = guardAccounts.slice(
+    (safeGuardsPage - 1) * PAGE_SIZE,
+    safeGuardsPage * PAGE_SIZE,
+  );
 
   return (
     <div className="space-y-6">
@@ -429,7 +480,7 @@ export function AccountsHub({
                 <>
               {/* Mobile Cards */}
               <div className="divide-y divide-[#E5E7EB] md:hidden">
-                {displayedAccounts.map((acc) => {
+                {paginatedAccounts.map((acc) => {
                   const isEmailVerified = Boolean(acc.email_verified_at);
                   const isPropVerified =
                     acc.property_verification_status === "verified";
@@ -548,7 +599,7 @@ export function AccountsHub({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {displayedAccounts.map((acc) => {
+                    {paginatedAccounts.map((acc) => {
                       const isEmailVerified = Boolean(acc.email_verified_at);
                       const isPropVerified =
                         acc.property_verification_status === "verified";
@@ -626,15 +677,24 @@ export function AccountsHub({
                                   type="button"
                                   size="sm"
                                   variant="secondary"
+                                  disabled={
+                                    busyAccountKey === `${acc.id}:verify`
+                                  }
                                   onClick={() =>
                                     handleTogglePropertyVerification(acc)
                                   }
                                 >
-                                  <CheckCircle2 className="h-3.5 w-3.5" />
+                                  {busyAccountKey === `${acc.id}:verify` ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                  ) : (
+                                    <CheckCircle2 className="h-3.5 w-3.5" />
+                                  )}
                                   <span>
-                                    {isPropVerified
-                                      ? "Unverify"
-                                      : "Verify Property"}
+                                    {busyAccountKey === `${acc.id}:verify`
+                                      ? "Saving..."
+                                      : isPropVerified
+                                        ? "Unverify"
+                                        : "Verify Property"}
                                   </span>
                                 </Button>
                               ) : null}
@@ -660,9 +720,19 @@ export function AccountsHub({
                                 type="button"
                                 size="sm"
                                 variant="secondary"
+                                disabled={busyAccountKey === `${acc.id}:toggle`}
                                 onClick={() => handleToggleAccount(acc)}
                               >
-                                {acc.is_active ? "Suspend" : "Restore"}
+                                {busyAccountKey === `${acc.id}:toggle` ? (
+                                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                ) : null}
+                                <span>
+                                  {busyAccountKey === `${acc.id}:toggle`
+                                    ? "Updating..."
+                                    : acc.is_active
+                                      ? "Suspend"
+                                      : "Restore"}
+                                </span>
                               </Button>
                             </div>
                           </TableCell>
@@ -672,6 +742,12 @@ export function AccountsHub({
                   </TableBody>
                 </Table>
               </div>
+              <TablePagination
+                totalItems={displayedAccounts.length}
+                pageSize={PAGE_SIZE}
+                currentPage={safeAccountsPage}
+                onPageChange={setAccountsPage}
+              />
                 </>
               )}
             </CardContent>
@@ -709,7 +785,7 @@ export function AccountsHub({
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {initialResidents.map((r) => (
+                    {paginatedResidents.map((r) => (
                       <TableRow key={r.id}>
                         <TableCell className="font-semibold">
                           <div>{r.fullName}</div>
@@ -736,13 +812,20 @@ export function AccountsHub({
                   </TableBody>
                 </Table>
               )}
+              <TablePagination
+                totalItems={initialResidents.length}
+                pageSize={PAGE_SIZE}
+                currentPage={safeResidentsPage}
+                onPageChange={setResidentsPage}
+              />
             </CardContent>
           </Card>
         </div>
       ) : null}
 
-      {/* TAB 2: Create Guard / Admin Account */}
+      {/* TAB 3: Create Guard / Admin Account + Registered Guards Table */}
       {activeTab === "guard" ? (
+        <div className="space-y-6">
         <Card>
           <CardHeader>
             <CardTitle>Create Guard Account</CardTitle>
@@ -832,7 +915,11 @@ export function AccountsHub({
               </div>
               <div className="sm:col-span-2">
                 <Button type="submit" disabled={creatingGuard}>
-                  <ShieldCheck className="h-4 w-4" />
+                  {creatingGuard ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <ShieldCheck className="h-4 w-4" />
+                  )}
                   <span>
                     {creatingGuard
                       ? "Creating Account..."
@@ -843,6 +930,112 @@ export function AccountsHub({
             </form>
           </CardContent>
         </Card>
+
+        {/* Registered Guard Accounts Table */}
+        <Card>
+          <CardHeader>
+            <CardTitle>
+              Registered Guard Accounts ({guardAccounts.length})
+            </CardTitle>
+            <CardDescription>
+              Manage guard credentials, change passwords, or suspend and restore
+              guard access.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="p-0">
+            {guardAccounts.length === 0 ? (
+              <div className="p-6">
+                <EmptyState
+                  icon={ShieldCheck}
+                  title="No guard accounts registered yet"
+                  description="Create a guard account above to enable Guard-Assisted Check In / Check Out."
+                />
+              </div>
+            ) : (
+              <>
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Guard Name</TableHead>
+                      <TableHead>Email</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Actions</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {paginatedGuards.map((g) => (
+                      <TableRow key={g.id}>
+                        <TableCell className="font-semibold text-[#111827]">
+                          <div>{g.full_name}</div>
+                          {g.created_at ? (
+                            <div className="text-[11px] font-normal text-[#64748B]">
+                              Created {formatPhDate(g.created_at)}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="text-sm text-[#4B5563]">
+                          {g.email}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={g.is_active ? "success" : "error"}>
+                            {g.is_active ? "Active" : "Suspended"}
+                          </Badge>
+                        </TableCell>
+                        <TableCell className="text-right">
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => openEditModal(g)}
+                            >
+                              <Edit3 className="h-3.5 w-3.5" />
+                              <span>Edit</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              onClick={() => setPasswordTarget(g)}
+                            >
+                              <KeyRound className="h-3.5 w-3.5" />
+                              <span>Change Password</span>
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="secondary"
+                              disabled={busyAccountKey === `${g.id}:toggle`}
+                              onClick={() => handleToggleAccount(g)}
+                            >
+                              {busyAccountKey === `${g.id}:toggle` ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : null}
+                              <span>
+                                {busyAccountKey === `${g.id}:toggle`
+                                  ? "Updating..."
+                                  : g.is_active
+                                    ? "Suspend"
+                                    : "Restore"}
+                              </span>
+                            </Button>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+                <TablePagination
+                  totalItems={guardAccounts.length}
+                  pageSize={PAGE_SIZE}
+                  currentPage={safeGuardsPage}
+                  onPageChange={setGuardsPage}
+                />
+              </>
+            )}
+          </CardContent>
+        </Card>
+        </div>
       ) : null}
 
       <ChangePasswordDialog

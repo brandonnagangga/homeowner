@@ -8,6 +8,7 @@ import {
   Building2,
   DoorOpen,
   Edit3,
+  Loader2,
   Plus,
   RotateCcw,
   Search,
@@ -20,6 +21,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeaderHelp } from "@/components/ui/page-header-help";
+import { TablePagination } from "@/components/ui/pagination";
 import {
   Table,
   TableBody,
@@ -62,6 +64,10 @@ export function PropertiesManager({
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [buildingFilter, setBuildingFilter] = React.useState("all");
   const [unitSort, setUnitSort] = React.useState<UnitSortOrder>("unit_asc");
+  const [buildingsPage, setBuildingsPage] = React.useState(1);
+  const [unitsPage, setUnitsPage] = React.useState(1);
+  const [busyRowId, setBusyRowId] = React.useState<string | null>(null);
+  const PAGE_SIZE = 10;
 
   // Feedback
   const [feedback, setFeedback] = React.useState<{
@@ -166,25 +172,34 @@ export function PropertiesManager({
   }
 
   async function handleToggleBuildingStatus(building: BuildingRow) {
-    const nextStatus = building.status === "archived" ? "active" : "archived";
-    setFeedback(null);
-    const response = await fetch(`/api/buildings/${building.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    if (!response.ok) {
-      setFeedback({ type: "error", text: "Unable to update building status." });
-      return;
+    if (busyRowId === building.id) return;
+    setBusyRowId(building.id);
+    try {
+      const nextStatus = building.status === "archived" ? "active" : "archived";
+      setFeedback(null);
+      const response = await fetch(`/api/buildings/${building.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!response.ok) {
+        setFeedback({
+          type: "error",
+          text: "Unable to update building status.",
+        });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text:
+          nextStatus === "archived"
+            ? `Building ${building.building_no} archived.`
+            : `Building ${building.building_no} restored.`,
+      });
+      await refreshData();
+    } finally {
+      setBusyRowId(null);
     }
-    setFeedback({
-      type: "success",
-      text:
-        nextStatus === "archived"
-          ? `Building ${building.building_no} archived.`
-          : `Building ${building.building_no} restored.`,
-    });
-    await refreshData();
   }
 
   function openNewUnitForm() {
@@ -239,25 +254,31 @@ export function PropertiesManager({
   }
 
   async function handleToggleUnitStatus(unit: UnitListItem) {
-    const nextStatus = unit.status === "archived" ? "active" : "archived";
-    setFeedback(null);
-    const response = await fetch(`/api/units/${unit.id}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ status: nextStatus }),
-    });
-    if (!response.ok) {
-      setFeedback({ type: "error", text: "Unable to update unit status." });
-      return;
+    if (busyRowId === unit.id) return;
+    setBusyRowId(unit.id);
+    try {
+      const nextStatus = unit.status === "archived" ? "active" : "archived";
+      setFeedback(null);
+      const response = await fetch(`/api/units/${unit.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      if (!response.ok) {
+        setFeedback({ type: "error", text: "Unable to update unit status." });
+        return;
+      }
+      setFeedback({
+        type: "success",
+        text:
+          nextStatus === "archived"
+            ? `Unit ${unit.unit_no} archived.`
+            : `Unit ${unit.unit_no} restored.`,
+      });
+      await refreshData();
+    } finally {
+      setBusyRowId(null);
     }
-    setFeedback({
-      type: "success",
-      text:
-        nextStatus === "archived"
-          ? `Unit ${unit.unit_no} archived.`
-          : `Unit ${unit.unit_no} restored.`,
-    });
-    await refreshData();
   }
 
   const activeBuildings = buildings.filter((b) => b.status !== "archived");
@@ -328,6 +349,24 @@ export function PropertiesManager({
         .includes(q);
     })
     .sort((a, b) => naturalCompare(a.unit_no, b.unit_no));
+
+  const safeBuildingsPage = Math.min(
+    buildingsPage,
+    Math.max(1, Math.ceil(filteredBuildings.length / PAGE_SIZE)),
+  );
+  const paginatedBuildings = filteredBuildings.slice(
+    (safeBuildingsPage - 1) * PAGE_SIZE,
+    safeBuildingsPage * PAGE_SIZE,
+  );
+
+  const safeUnitsPage = Math.min(
+    unitsPage,
+    Math.max(1, Math.ceil(filteredUnits.length / PAGE_SIZE)),
+  );
+  const paginatedUnits = filteredUnits.slice(
+    (safeUnitsPage - 1) * PAGE_SIZE,
+    safeUnitsPage * PAGE_SIZE,
+  );
 
   const statusBadgeVariant = (status: string) => {
     if (status === "active") return "success" as const;
@@ -662,7 +701,7 @@ export function PropertiesManager({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredBuildings.map((b) => (
+                {paginatedBuildings.map((b) => (
                   <TableRow key={b.id}>
                     <TableCell className="font-mono text-xs text-[#64748B]">
                       {b.building_code}
@@ -717,6 +756,12 @@ export function PropertiesManager({
                 ))}
               </TableBody>
             </Table>
+            <TablePagination
+              totalItems={filteredBuildings.length}
+              pageSize={PAGE_SIZE}
+              currentPage={safeBuildingsPage}
+              onPageChange={setBuildingsPage}
+            />
           </Card>
         )
       ) : null}
@@ -764,7 +809,7 @@ export function PropertiesManager({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {filteredUnits.map((u) => (
+                {paginatedUnits.map((u) => (
                   <TableRow key={u.id}>
                     <TableCell className="font-mono text-xs text-[#64748B]">
                       {u.unit_code}
@@ -801,9 +846,19 @@ export function PropertiesManager({
                           type="button"
                           size="sm"
                           variant="secondary"
+                          disabled={busyRowId === u.id}
                           onClick={() => handleToggleUnitStatus(u)}
                         >
-                          {u.status === "archived" ? "Restore" : "Archive"}
+                          {busyRowId === u.id ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : null}
+                          <span>
+                            {busyRowId === u.id
+                              ? "Saving..."
+                              : u.status === "archived"
+                                ? "Restore"
+                                : "Archive"}
+                          </span>
                         </Button>
                       </div>
                     </TableCell>
@@ -811,6 +866,12 @@ export function PropertiesManager({
                 ))}
               </TableBody>
             </Table>
+            <TablePagination
+              totalItems={filteredUnits.length}
+              pageSize={PAGE_SIZE}
+              currentPage={safeUnitsPage}
+              onPageChange={setUnitsPage}
+            />
           </Card>
         )
       ) : null}
