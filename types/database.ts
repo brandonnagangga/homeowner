@@ -1,5 +1,13 @@
 import type { ApprovalStatus, RecordStatus, UserRole } from "@/types";
 
+export type PropertyVerificationStatus = "not_verified" | "verified";
+
+export type TransportMode =
+  | "registered_vehicle"
+  | "public_transport"
+  | "walking"
+  | "other";
+
 export interface ProfileRow {
   id: string;
   email: string;
@@ -8,6 +16,10 @@ export interface ProfileRow {
   is_active: boolean;
   approval_status: ApprovalStatus;
   onboarding_completed?: boolean;
+  email_verified_at?: string | null;
+  property_verification_status?: PropertyVerificationStatus;
+  property_verified_by?: string | null;
+  property_verified_at?: string | null;
   homeowner_id: string | null;
   requested_building_no?: string | null;
   requested_unit_no?: string | null;

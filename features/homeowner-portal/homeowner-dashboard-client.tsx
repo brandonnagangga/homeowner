@@ -4,12 +4,16 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
+  Bus,
+  Car,
   Clock,
+  Footprints,
   Loader2,
   LogIn,
   LogOut,
   MapPin,
+  MoreHorizontal,
+  PawPrint,
   UserCheck,
   Users,
   X,
@@ -17,6 +21,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { PageHeaderHelp } from "@/components/ui/page-header-help";
 import { ToastBanner } from "@/components/ui/toast-banner";
@@ -26,6 +31,7 @@ import {
 } from "@/lib/geo";
 import { formatPhDateTime } from "@/lib/time";
 import type { HomeownerPortalContext } from "@/services/homeowner-portal.service";
+import type { TransportMode } from "@/types/database";
 
 export function HomeownerDashboardClient({
   context,
@@ -41,17 +47,23 @@ export function HomeownerDashboardClient({
   const [dialogAction, setDialogAction] = React.useState<
     "check_in" | "check_out" | null
   >(null);
-  const [selectedResidentId, setSelectedResidentId] = React.useState<string>("");
+  const [selectedResidentIds, setSelectedResidentIds] = React.useState<
+    string[]
+  >([]);
+  const [selectedPetIds, setSelectedPetIds] = React.useState<string[]>([]);
+  const [transportMode, setTransportMode] =
+    React.useState<TransportMode>("walking");
+  const [transportOther, setTransportOther] = React.useState("");
+  const [selectedVehicleId, setSelectedVehicleId] = React.useState<string>("");
   const [liveDistanceKm, setLiveDistanceKm] = React.useState<number | null>(
     null,
   );
-  const [locationBlocked, setLocationBlocked] = React.useState(false);
   const [lastDistanceBanner, setLastDistanceBanner] = React.useState<{
     isFarAway: boolean;
     summary: string;
   } | null>(null);
   const [locationNotice, setLocationNotice] = React.useState<string>(
-    "Location access is required to check in or check out. Distance is calculated from the set location.",
+    "Device location is recorded when available. Transactions are allowed even if location is unavailable.",
   );
   const [submitting, setSubmitting] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{
@@ -82,8 +94,33 @@ export function HomeownerDashboardClient({
       });
       return;
     }
-    setSelectedResidentId(candidates[0].id);
+    const primaryEligible = candidates.find(
+      (r) => r.id === context.primaryResidentId,
+    );
+    setSelectedResidentIds([primaryEligible ? primaryEligible.id : candidates[0].id]);
+    setSelectedPetIds([]);
+    if (context.vehicles.length > 0) {
+      setTransportMode("registered_vehicle");
+      setSelectedVehicleId(context.vehicles[0].id);
+    } else {
+      setTransportMode("walking");
+      setSelectedVehicleId("");
+    }
+    setTransportOther("");
     setDialogAction(action);
+    void requestDeviceCoordinates();
+  }
+
+  function toggleResidentSelection(id: string) {
+    setSelectedResidentIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  }
+
+  function togglePetSelection(id: string) {
+    setSelectedPetIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
   }
 
   async function requestDeviceCoordinates(): Promise<{
@@ -93,9 +130,8 @@ export function HomeownerDashboardClient({
     timestampMs: number;
   } | null> {
     if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocationBlocked(true);
       setLocationNotice(
-        "Location services are not available on this browser. Turn on location or ask a guard for assistance.",
+        "Location services are not available on this browser. Your transaction will be recorded without distance.",
       );
       return null;
     }
@@ -103,7 +139,6 @@ export function HomeownerDashboardClient({
     return new Promise((resolve) => {
       navigator.geolocation.getCurrentPosition(
         (pos) => {
-          setLocationBlocked(false);
           const coords = {
             latitude: pos.coords.latitude,
             longitude: pos.coords.longitude,
@@ -124,41 +159,60 @@ export function HomeownerDashboardClient({
         },
         () => {
           setLiveDistanceKm(null);
-          setLocationBlocked(true);
           setLocationNotice(
-            "Location is turned off or permission was denied. Turn on location access to check in or check out.",
+            "Location is unavailable. You can still check in or check out.",
           );
           resolve(null);
         },
-        { enableHighAccuracy: true, timeout: 8000 },
+        { enableHighAccuracy: true, timeout: 6000 },
       );
     });
   }
 
   async function handleConfirmDialog(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!dialogAction || !selectedResidentId) return;
+    if (!dialogAction) return;
+
+    if (selectedResidentIds.length === 0) {
+      setFeedback({
+        type: "error",
+        text: "Select at least one household member.",
+      });
+      return;
+    }
+    if (transportMode === "registered_vehicle" && !selectedVehicleId) {
+      setFeedback({
+        type: "error",
+        text: "Select a registered vehicle.",
+      });
+      return;
+    }
+    if (transportMode === "other" && !transportOther.trim()) {
+      setFeedback({
+        type: "error",
+        text: "Specify the mode of transport.",
+      });
+      return;
+    }
 
     setSubmitting(true);
     setFeedback(null);
 
     try {
       const coords = await requestDeviceCoordinates();
-      if (!coords) {
-        setFeedback({
-          type: "error",
-          text: "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
-        });
-        setDialogAction(null);
-        return;
-      }
 
       const response = await fetch("/api/homeowner/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: dialogAction,
-          residentId: selectedResidentId,
+          residentIds: selectedResidentIds,
+          petIds: selectedPetIds,
+          transportMode,
+          transportOther:
+            transportMode === "other" ? transportOther.trim() : undefined,
+          vehicleId:
+            transportMode === "registered_vehicle" ? selectedVehicleId : null,
           coordinates: coords,
         }),
       });
@@ -166,6 +220,7 @@ export function HomeownerDashboardClient({
         data?: {
           message: string;
           residentId: string;
+          residentIds?: string[];
           residentName: string;
           formattedDistance: string;
           isFarAway: boolean;
@@ -183,16 +238,12 @@ export function HomeownerDashboardClient({
         return;
       }
 
+      const affectedIds = payload.data.residentIds ?? [payload.data.residentId];
       if (payload.data.action === "check_in") {
-        setCheckedInIds((prev) =>
-          prev.includes(payload.data!.residentId)
-            ? prev
-            : [...prev, payload.data!.residentId],
-        );
+        setCheckedInIds((prev) => Array.from(new Set([...prev, ...affectedIds])));
       } else {
-        setCheckedInIds((prev) =>
-          prev.filter((id) => id !== payload.data!.residentId),
-        );
+        const removed = new Set(affectedIds);
+        setCheckedInIds((prev) => prev.filter((id) => !removed.has(id)));
       }
 
       setLastDistanceBanner({
@@ -287,9 +338,6 @@ export function HomeownerDashboardClient({
   recentItems.sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   const displayedRecent = recentItems.slice(0, 8);
 
-  const dialogCandidates =
-    dialogAction === "check_in" ? eligibleForCheckIn : eligibleForCheckOut;
-
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <PageHeaderHelp
@@ -337,23 +385,6 @@ export function HomeownerDashboardClient({
               {context.referenceLocation?.name ?? "No reference location set"}
             </p>
           </div>
-
-          {locationBlocked ? (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEE2E2]/70 p-3.5 text-xs font-semibold text-[#991B1B]"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
-              <div>
-                <p className="font-bold">Location Required</p>
-                <p className="mt-0.5 font-medium">
-                  Turn on your device location and allow browser permission to
-                  check in or check out. Ask a guard for assistance if you
-                  cannot enable location.
-                </p>
-              </div>
-            </div>
-          ) : null}
 
           {lastDistanceBanner ? (
             <div
@@ -483,7 +514,7 @@ export function HomeownerDashboardClient({
         </>
       ) : null}
 
-      {/* Select Household Member Dialog */}
+      {/* Group Check-In / Check-Out Dialog */}
       {dialogAction ? (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-[1px]"
@@ -491,29 +522,20 @@ export function HomeownerDashboardClient({
           aria-modal="true"
           aria-labelledby="household-action-title"
         >
-          <div className="w-full max-w-md rounded-xl border border-[#D1D5DB] bg-white shadow-xl">
+          <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-xl">
             <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-4">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#DCFCE7] text-[#15803D]">
-                  {dialogAction === "check_in" ? (
-                    <LogIn className="h-4 w-4" aria-hidden="true" />
-                  ) : (
-                    <LogOut className="h-4 w-4" aria-hidden="true" />
-                  )}
-                </div>
-                <div>
-                  <h2
-                    id="household-action-title"
-                    className="text-base font-bold text-[#111827]"
-                  >
-                    {dialogAction === "check_in"
-                      ? "Who is checking in?"
-                      : "Who is checking out?"}
-                  </h2>
-                  <p className="text-xs font-medium text-[#4B5563]">
-                    Building {context.buildingNo} · Unit {context.unitNo}
-                  </p>
-                </div>
+              <div>
+                <h2
+                  id="household-action-title"
+                  className="text-lg font-bold text-[#111827]"
+                >
+                  {dialogAction === "check_in" ? "Check In" : "Check Out"}
+                </h2>
+                <p className="text-xs font-medium text-[#64748B]">
+                  {dialogAction === "check_in"
+                    ? "Complete your entry information."
+                    : "Complete your exit information."}
+                </p>
               </div>
               <button
                 type="button"
@@ -526,40 +548,260 @@ export function HomeownerDashboardClient({
               </button>
             </div>
 
-            <form onSubmit={handleConfirmDialog} className="space-y-4 p-5">
-              <div className="space-y-1.5">
-                <Label htmlFor="household-member-select" required>
-                  Household Member
-                </Label>
-                <select
-                  id="household-member-select"
-                  value={selectedResidentId}
-                  onChange={(e) => setSelectedResidentId(e.target.value)}
-                  required
-                  className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827]"
-                >
-                  {dialogCandidates.map((member) => (
-                    <option key={member.id} value={member.id}>
-                      {member.fullName} — {member.relationship_to_owner}
-                    </option>
-                  ))}
-                </select>
+            <form
+              onSubmit={handleConfirmDialog}
+              className="flex flex-1 flex-col overflow-hidden"
+            >
+              <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+                {/* Summary header */}
+                <div className="rounded-xl border border-[#E5E7EB] bg-[#F5F8F6] px-4 py-3">
+                  <p className="text-sm font-bold text-[#1F2937]">
+                    {context.homeownerName}
+                  </p>
+                  <p className="text-xs font-medium text-[#64748B]">
+                    Building {context.buildingNo} · Unit {context.unitNo}
+                  </p>
+                  <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold text-[#15803D]">
+                    <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {liveDistanceKm !== null
+                        ? `${formatDistanceKm(liveDistanceKm)} from ${refName}`
+                        : `Location: ${context.referenceLocation?.name ?? "Unavailable"}`}
+                    </span>
+                  </p>
+                </div>
+
+                {/* Accompanying residents */}
+                <div className="space-y-2 border-b border-[#E5E7EB] pb-4">
+                  <div>
+                    <p className="text-sm font-bold text-[#1F2937]">
+                      Who is with you? <span className="text-[#DC2626]">*</span>
+                    </p>
+                    <p className="text-xs text-[#64748B]">
+                      {dialogAction === "check_in"
+                        ? "Select each resident checking in. Each person receives a separate logbook record."
+                        : "Select each resident checking out. Unselected residents remain checked in."}
+                    </p>
+                  </div>
+                  <div className="space-y-2 pt-1">
+                    {activeResidents.map((member) => {
+                      const isCheckedIn = checkedInSet.has(member.id);
+                      const isEligible =
+                        dialogAction === "check_in" ? !isCheckedIn : isCheckedIn;
+                      const isSelected = selectedResidentIds.includes(member.id);
+                      return (
+                        <label
+                          key={member.id}
+                          className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors ${
+                            !isEligible
+                              ? "cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] opacity-60"
+                              : isSelected
+                                ? "border-[#15803D] bg-[#DCFCE7]/35"
+                                : "border-[#E5E7EB] bg-white hover:bg-[#F5F8F6]"
+                          }`}
+                        >
+                          <span className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              disabled={!isEligible || submitting}
+                              onChange={() => toggleResidentSelection(member.id)}
+                              className="h-4 w-4 rounded border-[#CBD5E1] accent-[#15803D]"
+                            />
+                            <span className="font-medium text-[#1F2937]">
+                              {member.fullName}
+                              <span className="text-[#64748B]">
+                                {" "}
+                                — {member.relationship_to_owner}
+                              </span>
+                            </span>
+                          </span>
+                          <Badge variant={isCheckedIn ? "success" : "neutral"}>
+                            {isCheckedIn ? "Checked In" : "Checked Out"}
+                          </Badge>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Accompanying pets */}
+                <div className="space-y-2 border-b border-[#E5E7EB] pb-4">
+                  <div className="flex items-center gap-1.5">
+                    <PawPrint
+                      className="h-4 w-4 text-[#15803D]"
+                      aria-hidden="true"
+                    />
+                    <p className="text-sm font-bold text-[#1F2937]">
+                      Are you bringing any pets?
+                    </p>
+                    <span className="text-xs text-[#64748B]">(Optional)</span>
+                  </div>
+                  {context.pets.length === 0 ? (
+                    <p className="text-xs text-[#64748B]">
+                      No registered pets in your household profile.
+                    </p>
+                  ) : (
+                    <div className="space-y-2 pt-1">
+                      {context.pets.map((pet) => {
+                        const isSelected = selectedPetIds.includes(pet.id);
+                        return (
+                          <label
+                            key={pet.id}
+                            className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm transition-colors ${
+                              isSelected
+                                ? "border-[#15803D] bg-[#DCFCE7]/35"
+                                : "border-[#E5E7EB] bg-white hover:bg-[#F5F8F6]"
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={isSelected}
+                              disabled={submitting}
+                              onChange={() => togglePetSelection(pet.id)}
+                              className="h-4 w-4 rounded border-[#CBD5E1] accent-[#15803D]"
+                            />
+                            <span className="font-medium text-[#1F2937]">
+                              {pet.pet_name}
+                              <span className="text-[#64748B]">
+                                {" "}
+                                — {pet.pet_type}
+                              </span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+
+                {/* Mode of transport */}
+                <div className="space-y-3">
+                  <p className="text-sm font-bold text-[#1F2937]">
+                    Mode of transport <span className="text-[#DC2626]">*</span>
+                  </p>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        {
+                          value: "registered_vehicle",
+                          label: "Registered Vehicle",
+                          Icon: Car,
+                        },
+                        {
+                          value: "public_transport",
+                          label: "Public Transport",
+                          Icon: Bus,
+                        },
+                        {
+                          value: "walking",
+                          label: "Walking",
+                          Icon: Footprints,
+                        },
+                        {
+                          value: "other",
+                          label: "Other",
+                          Icon: MoreHorizontal,
+                        },
+                      ] as const
+                    ).map(({ value, label, Icon }) => {
+                      const disabled =
+                        value === "registered_vehicle" &&
+                        context.vehicles.length === 0;
+                      const active = transportMode === value;
+                      return (
+                        <label
+                          key={value}
+                          className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors ${
+                            disabled
+                              ? "cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] opacity-55"
+                              : active
+                                ? "border-[#15803D] bg-[#DCFCE7]/40 text-[#166534]"
+                                : "border-[#E5E7EB] bg-white text-[#1F2937] hover:bg-[#F5F8F6]"
+                          }`}
+                        >
+                          <input
+                            type="radio"
+                            name="homeowner-transport-mode"
+                            value={value}
+                            checked={active}
+                            disabled={disabled || submitting}
+                            onChange={() => {
+                              setTransportMode(value);
+                              if (
+                                value === "registered_vehicle" &&
+                                !selectedVehicleId &&
+                                context.vehicles[0]
+                              ) {
+                                setSelectedVehicleId(context.vehicles[0].id);
+                              }
+                            }}
+                            className="h-4 w-4 accent-[#15803D]"
+                          />
+                          <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>{label}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+
+                  {transportMode === "registered_vehicle" ? (
+                    <div className="space-y-1.5 pt-1">
+                      <Label htmlFor="homeowner-vehicle-select" required>
+                        Select vehicle
+                      </Label>
+                      <select
+                        id="homeowner-vehicle-select"
+                        value={selectedVehicleId}
+                        onChange={(e) => setSelectedVehicleId(e.target.value)}
+                        required
+                        className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827]"
+                      >
+                        <option value="">Select a vehicle...</option>
+                        {context.vehicles.map((v) => (
+                          <option key={v.id} value={v.id}>
+                            {(v.make_model || v.vehicle_type)} — {v.plate_number}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : null}
+
+                  {transportMode === "other" ? (
+                    <div className="space-y-1.5 pt-1">
+                      <Label htmlFor="homeowner-transport-other" required>
+                        Specify transport
+                      </Label>
+                      <Input
+                        id="homeowner-transport-other"
+                        value={transportOther}
+                        onChange={(e) => setTransportOther(e.target.value)}
+                        placeholder="Bicycle, tricycle, delivery van..."
+                        required
+                      />
+                    </div>
+                  ) : null}
+                </div>
               </div>
 
-              <p className="rounded-lg bg-[#F5F8F6] px-3 py-2 text-xs font-medium text-[#4B5563]">
-                Your device location will be checked when you confirm.
-              </p>
-
-              <div className="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+              {/* Sticky footer */}
+              <div className="space-y-3 border-t border-[#E5E7EB] bg-[#F8FAFC] px-5 py-4">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="font-medium text-[#64748B]">
+                    {dialogAction === "check_in"
+                      ? "Total persons checking in"
+                      : "Total persons checking out"}
+                  </span>
+                  <span className="font-bold text-[#111827]">
+                    {selectedResidentIds.length}
+                  </span>
+                </div>
                 <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setDialogAction(null)}
-                  disabled={submitting}
+                  type="submit"
+                  size="lg"
+                  className="h-12 w-full text-sm font-bold"
+                  disabled={submitting || selectedResidentIds.length === 0}
                 >
-                  Cancel
-                </Button>
-                <Button type="submit" disabled={submitting}>
                   {submitting ? (
                     <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                   ) : dialogAction === "check_in" ? (
@@ -570,11 +812,11 @@ export function HomeownerDashboardClient({
                   <span>
                     {submitting
                       ? dialogAction === "check_in"
-                        ? "Checking In..."
-                        : "Checking Out..."
+                        ? "Recording Check-In..."
+                        : "Recording Check-Out..."
                       : dialogAction === "check_in"
-                        ? "Confirm Check In"
-                        : "Confirm Check Out"}
+                        ? "Confirm Check-In"
+                        : "Confirm Check-Out"}
                   </span>
                 </Button>
               </div>

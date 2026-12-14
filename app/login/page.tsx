@@ -57,11 +57,19 @@ export default function LoginPage() {
       const payload = (await response.json()) as {
         ok?: boolean;
         error?: string;
+        needsVerification?: boolean;
+        email?: string;
         redirectTo?: string;
         user?: { role?: string };
       };
 
       if (!response.ok || !payload.ok) {
+        if (payload.needsVerification && payload.email) {
+          router.push(
+            `/verify-email?email=${encodeURIComponent(payload.email)}`,
+          );
+          return;
+        }
         setErrorMessage(payload.error ?? "Unable to sign in. Check your login details.");
         if (turnstileEnabled) {
           setTurnstileResetKey((k) => k + 1);
@@ -143,9 +151,17 @@ export default function LoginPage() {
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="password" required>
-                Password
-              </Label>
+              <div className="flex items-center justify-between">
+                <Label htmlFor="password" required>
+                  Password
+                </Label>
+                <Link
+                  href="/forgot-password"
+                  className="text-xs font-semibold text-[#15803D] hover:underline"
+                >
+                  Forgot Password?
+                </Link>
+              </div>
               <div className="relative">
                 <Input
                   id="password"
@@ -171,9 +187,6 @@ export default function LoginPage() {
                   )}
                 </button>
               </div>
-              <p className="text-xs text-[#64748B]">
-                Forgot your password? Ask your administrator to reset it.
-              </p>
             </div>
 
             <TurnstileWidget

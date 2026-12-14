@@ -3,7 +3,9 @@ import type {
   EntryStatus,
   GuestVisitStatus,
   HomeownerRow,
+  PropertyVerificationStatus,
   ResidentRow,
+  TransportMode,
   UnitRow,
   VisitPurpose,
 } from "@/types/database";
@@ -119,6 +121,20 @@ export interface PreviewResidentLogRow {
   entry_status: EntryStatus;
   recording_method: RecordingMethod;
   recorded_by_name: string | null;
+  check_in_group_id?: string | null;
+  check_out_group_id?: string | null;
+  check_in_transport_mode?: TransportMode | null;
+  check_in_transport_other?: string | null;
+  check_in_vehicle_id?: string | null;
+  snapshot_check_in_vehicle_name?: string | null;
+  snapshot_check_in_vehicle_type?: string | null;
+  snapshot_check_in_plate_number?: string | null;
+  check_out_transport_mode?: TransportMode | null;
+  check_out_transport_other?: string | null;
+  check_out_vehicle_id?: string | null;
+  snapshot_check_out_vehicle_name?: string | null;
+  snapshot_check_out_vehicle_type?: string | null;
+  snapshot_check_out_plate_number?: string | null;
   verification_method: "self_service" | "guard_assisted" | "staff_manual";
   location_verification_status: "verified" | "staff_override" | "not_applicable";
   processed_by: string | null;
@@ -163,6 +179,20 @@ export interface PreviewGuestLogRow {
   entry_status: EntryStatus;
   recording_method: RecordingMethod;
   recorded_by_name: string | null;
+  check_in_group_id?: string | null;
+  check_out_group_id?: string | null;
+  check_in_transport_mode?: TransportMode | null;
+  check_in_transport_other?: string | null;
+  check_in_vehicle_id?: string | null;
+  snapshot_check_in_vehicle_name?: string | null;
+  snapshot_check_in_vehicle_type?: string | null;
+  snapshot_check_in_plate_number?: string | null;
+  check_out_transport_mode?: TransportMode | null;
+  check_out_transport_other?: string | null;
+  check_out_vehicle_id?: string | null;
+  snapshot_check_out_vehicle_name?: string | null;
+  snapshot_check_out_vehicle_type?: string | null;
+  snapshot_check_out_plate_number?: string | null;
   verification_method: "self_service" | "guard_assisted" | "staff_manual";
   location_verification_status: "verified" | "staff_override" | "not_applicable";
   processed_by: string | null;
@@ -200,6 +230,13 @@ export interface PreviewHistoricalResidentLogRow {
   duration_minutes: number;
   recording_method?: RecordingMethod;
   recorded_by_name?: string | null;
+  check_in_group_id?: string | null;
+  check_out_group_id?: string | null;
+  check_in_transport_mode?: string | null;
+  check_in_vehicle_summary?: string | null;
+  check_out_transport_mode?: string | null;
+  check_out_vehicle_summary?: string | null;
+  accompanying_pets_summary?: string | null;
   verification_method: string;
   original_export_code: string;
   import_batch_id: string;
@@ -237,6 +274,13 @@ export interface PreviewHistoricalGuestLogRow {
   duration_minutes: number;
   recording_method?: RecordingMethod;
   recorded_by_name?: string | null;
+  check_in_group_id?: string | null;
+  check_out_group_id?: string | null;
+  check_in_transport_mode?: string | null;
+  check_in_vehicle_summary?: string | null;
+  check_out_transport_mode?: string | null;
+  check_out_vehicle_summary?: string | null;
+  accompanying_pets_summary?: string | null;
   verification_method: string;
   original_export_code: string;
   import_batch_id: string;
@@ -305,6 +349,8 @@ export interface PreviewStaffAccountRow {
   role: "admin" | "staff" | "homeowner";
   is_active: boolean;
   approval_status: "pending" | "approved" | "rejected";
+  email_verified_at?: string | null;
+  property_verification_status?: PropertyVerificationStatus;
   homeowner_id: string | null;
   requested_building_no?: string | null;
   requested_unit_no?: string | null;
@@ -350,6 +396,16 @@ export interface PreviewHomeownerPetRow {
   created_at: string;
 }
 
+export interface PreviewResidentLogPetRow {
+  id: string;
+  resident_log_id: string;
+  pet_id: string | null;
+  event_type: "check_in" | "check_out";
+  snapshot_pet_name: string;
+  snapshot_pet_type: string;
+  created_at: string;
+}
+
 export interface PreviewHomeownerRegistrationRow {
   id: string;
   email: string;
@@ -378,6 +434,7 @@ interface PreviewStoreState {
   guestVisits: PreviewGuestVisitRow[];
   locations: PreviewLocationRow[];
   residentLogs: PreviewResidentLogRow[];
+  residentLogPets: PreviewResidentLogPetRow[];
   guestLogs: PreviewGuestLogRow[];
   historicalResidentLogs: PreviewHistoricalResidentLogRow[];
   historicalGuestLogs: PreviewHistoricalGuestLogRow[];
@@ -408,7 +465,7 @@ const globalForPreview = globalThis as unknown as {
   __residentPortalPreviewStore?: PreviewStoreState;
 };
 
-const PREVIEW_STORE_VERSION = 5;
+const PREVIEW_STORE_VERSION = 6;
 
 export function getPreviewStore(): PreviewStoreState {
   const existing = globalForPreview.__residentPortalPreviewStore;
@@ -425,6 +482,7 @@ export function getPreviewStore(): PreviewStoreState {
       guestVisits: existing?.guestVisits ?? [],
       locations: existing?.locations ?? [],
       residentLogs: existing?.residentLogs ?? [],
+      residentLogPets: existing?.residentLogPets ?? [],
       guestLogs: existing?.guestLogs ?? [],
       historicalResidentLogs: existing?.historicalResidentLogs ?? [],
       historicalGuestLogs: existing?.historicalGuestLogs ?? [],

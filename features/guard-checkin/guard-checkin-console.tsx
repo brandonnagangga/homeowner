@@ -3,10 +3,15 @@
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import {
-  AlertTriangle,
   Building2,
+  Bus,
+  Car,
+  Footprints,
+  Loader2,
   LogIn,
   LogOut,
+  MoreHorizontal,
+  PawPrint,
   Search,
   UserCheck,
   UserPlus,
@@ -31,7 +36,9 @@ import { formatPhDateTime } from "@/lib/time";
 import type {
   GuardCheckInOutResult,
   GuardConsoleData,
+  GuardResidentEntryItem,
 } from "@/services/checkin.service";
+import type { TransportMode } from "@/types/database";
 
 const VISIT_PURPOSES = [
   "Family Visit",
@@ -54,11 +61,24 @@ export function GuardCheckInConsole({
   const [residentQuery, setResidentQuery] = React.useState("");
   const [guestQuery, setGuestQuery] = React.useState("");
   const [processingId, setProcessingId] = React.useState<string | null>(null);
-  const [locationBlocked, setLocationBlocked] = React.useState(false);
   const [feedback, setFeedback] = React.useState<{
     type: "success" | "error";
     text: string;
   } | null>(null);
+
+  // Guard-assisted resident group modal state
+  const [residentModal, setResidentModal] = React.useState<{
+    resident: GuardResidentEntryItem;
+    action: "check_in" | "check_out";
+  } | null>(null);
+  const [modalResidentIds, setModalResidentIds] = React.useState<string[]>([]);
+  const [modalPetIds, setModalPetIds] = React.useState<string[]>([]);
+  const [modalTransportMode, setModalTransportMode] =
+    React.useState<TransportMode>("walking");
+  const [modalTransportOther, setModalTransportOther] = React.useState("");
+  const [modalVehicleId, setModalVehicleId] = React.useState("");
+  const [submittingResidentModal, setSubmittingResidentModal] =
+    React.useState(false);
 
   // New guest check-in form
   const [firstName, setFirstName] = React.useState("");
@@ -127,61 +147,64 @@ export function GuardCheckInConsole({
     router.refresh();
   }
 
-  async function requestGuardCoordinates(): Promise<{
-    latitude: number;
-    longitude: number;
-    accuracyMeters: number;
-    timestampMs: number;
-  } | null> {
-    if (typeof navigator === "undefined" || !navigator.geolocation) {
-      setLocationBlocked(true);
-      return null;
-    }
-
-    return new Promise((resolve) => {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setLocationBlocked(false);
-          resolve({
-            latitude: pos.coords.latitude,
-            longitude: pos.coords.longitude,
-            accuracyMeters: pos.coords.accuracy,
-            timestampMs: pos.timestamp || Date.now(),
-          });
-        },
-        () => {
-          setLocationBlocked(true);
-          resolve(null);
-        },
-        { enableHighAccuracy: true, timeout: 8000 },
-      );
-    });
-  }
-
-  async function handleResidentAction(
-    residentId: string,
+  function openResidentModal(
+    resident: GuardResidentEntryItem,
     action: "check_in" | "check_out",
   ) {
-    setProcessingId(residentId);
+    const vehicles = resident.homeownerId
+      ? (data.householdVehicles[resident.homeownerId] ?? [])
+      : [];
+    setModalResidentIds([resident.id]);
+    setModalPetIds([]);
+    if (vehicles.length > 0) {
+      setModalTransportMode("registered_vehicle");
+      setModalVehicleId(vehicles[0].id);
+    } else {
+      setModalTransportMode("walking");
+      setModalVehicleId("");
+    }
+    setModalTransportOther("");
+    setResidentModal({ resident, action });
+  }
+
+  async function handleConfirmResidentModal(
+    event: React.FormEvent<HTMLFormElement>,
+  ) {
+    event.preventDefault();
+    if (!residentModal) return;
+
+    if (modalResidentIds.length === 0) {
+      setFeedback({ type: "error", text: "Select at least one resident." });
+      return;
+    }
+    if (modalTransportMode === "registered_vehicle" && !modalVehicleId) {
+      setFeedback({ type: "error", text: "Select a registered vehicle." });
+      return;
+    }
+    if (modalTransportMode === "other" && !modalTransportOther.trim()) {
+      setFeedback({ type: "error", text: "Specify the mode of transport." });
+      return;
+    }
+
+    setSubmittingResidentModal(true);
     setFeedback(null);
     try {
-      const coordinates = await requestGuardCoordinates();
-      if (!coordinates) {
-        setFeedback({
-          type: "error",
-          text: "Turn on device location to record check-in or check-out.",
-        });
-        return;
-      }
-
       const res = await fetch("/api/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subject: "resident",
-          action,
-          residentId,
-          coordinates,
+          action: residentModal.action,
+          residentId: modalResidentIds[0],
+          residentIds: modalResidentIds,
+          petIds: modalPetIds,
+          transportMode: modalTransportMode,
+          transportOther:
+            modalTransportMode === "other"
+              ? modalTransportOther.trim()
+              : undefined,
+          vehicleId:
+            modalTransportMode === "registered_vehicle" ? modalVehicleId : null,
         }),
       });
       const payload = (await res.json()) as {
@@ -196,9 +219,10 @@ export function GuardCheckInConsole({
         return;
       }
       setFeedback({ type: "success", text: payload.data.message });
+      setResidentModal(null);
       await refresh();
     } finally {
-      setProcessingId(null);
+      setSubmittingResidentModal(false);
     }
   }
 
@@ -209,15 +233,6 @@ export function GuardCheckInConsole({
     setProcessingId(guestVisitId);
     setFeedback(null);
     try {
-      const coordinates = await requestGuardCoordinates();
-      if (!coordinates) {
-        setFeedback({
-          type: "error",
-          text: "Turn on device location to record guest check-in or check-out.",
-        });
-        return;
-      }
-
       const res = await fetch("/api/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -225,7 +240,6 @@ export function GuardCheckInConsole({
           subject: "guest_existing",
           action,
           guestVisitId,
-          coordinates,
         }),
       });
       const payload = (await res.json()) as {
@@ -261,15 +275,6 @@ export function GuardCheckInConsole({
     setSubmittingGuest(true);
     setFeedback(null);
     try {
-      const coordinates = await requestGuardCoordinates();
-      if (!coordinates) {
-        setFeedback({
-          type: "error",
-          text: "Turn on device location to check in a guest.",
-        });
-        return;
-      }
-
       const res = await fetch("/api/check-in-out", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -289,7 +294,6 @@ export function GuardCheckInConsole({
                 ? `${otherPurpose.trim()} — ${purposeNotes.trim()}`
                 : otherPurpose.trim()
               : purposeNotes,
-          coordinates,
         }),
       });
       const payload = (await res.json()) as {
@@ -339,22 +343,6 @@ export function GuardCheckInConsole({
       />
 
       <ToastBanner toast={feedback} onDismiss={() => setFeedback(null)} />
-
-      {locationBlocked ? (
-        <div
-          role="alert"
-          className="flex items-start gap-2.5 rounded-xl border border-[#FECACA] bg-[#FEE2E2]/70 p-3.5 text-xs font-semibold text-[#991B1B]"
-        >
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#DC2626]" />
-          <div>
-            <p className="font-bold">Location Required</p>
-            <p className="mt-0.5 font-medium">
-              Turn on device location and allow browser permission before
-              recording check-in or check-out.
-            </p>
-          </div>
-        </div>
-      ) : null}
 
       {/* Three Clear Mode Tabs (3 horizontal clickable cards on mobile, pill bar on desktop) */}
       <div
@@ -483,7 +471,7 @@ export function GuardCheckInConsole({
                             variant="secondary"
                             disabled={isBusy}
                             onClick={() =>
-                              handleResidentAction(resident.id, "check_out")
+                              openResidentModal(resident, "check_out")
                             }
                             className="w-full sm:w-auto"
                           >
@@ -497,7 +485,7 @@ export function GuardCheckInConsole({
                             type="button"
                             disabled={isBusy}
                             onClick={() =>
-                              handleResidentAction(resident.id, "check_in")
+                              openResidentModal(resident, "check_in")
                             }
                             className="w-full sm:w-auto"
                           >
@@ -862,6 +850,321 @@ export function GuardCheckInConsole({
             </CardContent>
           </Card>
       ) : null}
+
+      {/* Guard-Assisted Group Resident Check-In / Check-Out Modal */}
+      {residentModal
+        ? (() => {
+            const hId = residentModal.resident.homeownerId;
+            const householdMembers = hId
+              ? data.residents.filter((r) => r.homeownerId === hId)
+              : [residentModal.resident];
+            const householdPets = hId ? (data.householdPets[hId] ?? []) : [];
+            const householdVehicles = hId
+              ? (data.householdVehicles[hId] ?? [])
+              : [];
+            return (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-[#111827]/45 p-4 backdrop-blur-[1px]"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="guard-resident-modal-title"
+              >
+                <div className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-[#D1D5DB] bg-white shadow-xl">
+                  <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] px-5 py-4">
+                    <div>
+                      <h2
+                        id="guard-resident-modal-title"
+                        className="text-lg font-bold text-[#111827]"
+                      >
+                        {residentModal.action === "check_in"
+                          ? "Guard-Assisted Check In"
+                          : "Guard-Assisted Check Out"}
+                      </h2>
+                      <p className="text-xs font-medium text-[#64748B]">
+                        Building {residentModal.resident.buildingNo} · Unit{" "}
+                        {residentModal.resident.unitNo}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        !submittingResidentModal && setResidentModal(null)
+                      }
+                      disabled={submittingResidentModal}
+                      aria-label="Close modal"
+                      className="flex h-8 w-8 items-center justify-center rounded-lg text-[#4B5563] hover:bg-[#F5F8F6] hover:text-[#111827]"
+                    >
+                      <X className="h-4 w-4" />
+                    </button>
+                  </div>
+
+                  <form
+                    onSubmit={handleConfirmResidentModal}
+                    className="flex flex-1 flex-col overflow-hidden"
+                  >
+                    <div className="flex-1 space-y-5 overflow-y-auto px-5 py-4">
+                      {/* Household residents */}
+                      <div className="space-y-2 border-b border-[#E5E7EB] pb-4">
+                        <p className="text-sm font-bold text-[#1F2937]">
+                          Select residents <span className="text-[#DC2626]">*</span>
+                        </p>
+                        <p className="text-xs text-[#64748B]">
+                          Each selected resident receives a separate logbook record.
+                        </p>
+                        <div className="space-y-2 pt-1">
+                          {householdMembers.map((member) => {
+                            const isInside = member.entryStatus === "checked_in";
+                            const isEligible =
+                              residentModal.action === "check_in"
+                                ? !isInside
+                                : isInside;
+                            const isSelected = modalResidentIds.includes(member.id);
+                            return (
+                              <label
+                                key={member.id}
+                                className={`flex cursor-pointer items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-sm ${
+                                  !isEligible
+                                    ? "cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] opacity-60"
+                                    : isSelected
+                                      ? "border-[#15803D] bg-[#DCFCE7]/35"
+                                      : "border-[#E5E7EB] bg-white hover:bg-[#F5F8F6]"
+                                }`}
+                              >
+                                <span className="flex items-center gap-2.5">
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    disabled={!isEligible || submittingResidentModal}
+                                    onChange={() =>
+                                      setModalResidentIds((prev) =>
+                                        prev.includes(member.id)
+                                          ? prev.filter((id) => id !== member.id)
+                                          : [...prev, member.id],
+                                      )
+                                    }
+                                    className="h-4 w-4 rounded accent-[#15803D]"
+                                  />
+                                  <span className="font-medium text-[#1F2937]">
+                                    {member.fullName}
+                                    <span className="text-[#64748B]">
+                                      {" "}
+                                      — {member.relationshipToOwner}
+                                    </span>
+                                  </span>
+                                </span>
+                                <Badge variant={isInside ? "success" : "neutral"}>
+                                  {isInside ? "Checked In" : "Checked Out"}
+                                </Badge>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      {/* Pets */}
+                      <div className="space-y-2 border-b border-[#E5E7EB] pb-4">
+                        <div className="flex items-center gap-1.5">
+                          <PawPrint className="h-4 w-4 text-[#15803D]" />
+                          <p className="text-sm font-bold text-[#1F2937]">
+                            Accompanying pets
+                          </p>
+                          <span className="text-xs text-[#64748B]">(Optional)</span>
+                        </div>
+                        {householdPets.length === 0 ? (
+                          <p className="text-xs text-[#64748B]">
+                            No registered pets for this household.
+                          </p>
+                        ) : (
+                          <div className="space-y-2 pt-1">
+                            {householdPets.map((pet) => {
+                              const isSelected = modalPetIds.includes(pet.id);
+                              return (
+                                <label
+                                  key={pet.id}
+                                  className={`flex cursor-pointer items-center gap-2.5 rounded-lg border px-3 py-2 text-sm ${
+                                    isSelected
+                                      ? "border-[#15803D] bg-[#DCFCE7]/35"
+                                      : "border-[#E5E7EB] bg-white hover:bg-[#F5F8F6]"
+                                  }`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isSelected}
+                                    disabled={submittingResidentModal}
+                                    onChange={() =>
+                                      setModalPetIds((prev) =>
+                                        prev.includes(pet.id)
+                                          ? prev.filter((id) => id !== pet.id)
+                                          : [...prev, pet.id],
+                                      )
+                                    }
+                                    className="h-4 w-4 rounded accent-[#15803D]"
+                                  />
+                                  <span className="font-medium text-[#1F2937]">
+                                    {pet.petName}
+                                    <span className="text-[#64748B]">
+                                      {" "}
+                                      — {pet.petType}
+                                    </span>
+                                  </span>
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+
+                      {/* Mode of transport */}
+                      <div className="space-y-3">
+                        <p className="text-sm font-bold text-[#1F2937]">
+                          Mode of transport <span className="text-[#DC2626]">*</span>
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                          {(
+                            [
+                              {
+                                value: "registered_vehicle",
+                                label: "Registered Vehicle",
+                                Icon: Car,
+                              },
+                              {
+                                value: "public_transport",
+                                label: "Public Transport",
+                                Icon: Bus,
+                              },
+                              {
+                                value: "walking",
+                                label: "Walking",
+                                Icon: Footprints,
+                              },
+                              {
+                                value: "other",
+                                label: "Other",
+                                Icon: MoreHorizontal,
+                              },
+                            ] as const
+                          ).map(({ value, label, Icon }) => {
+                            const disabled =
+                              value === "registered_vehicle" &&
+                              householdVehicles.length === 0;
+                            const active = modalTransportMode === value;
+                            return (
+                              <label
+                                key={value}
+                                className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-medium ${
+                                  disabled
+                                    ? "cursor-not-allowed border-[#E5E7EB] bg-[#F8FAFC] opacity-55"
+                                    : active
+                                      ? "border-[#15803D] bg-[#DCFCE7]/40 text-[#166534]"
+                                      : "border-[#E5E7EB] bg-white text-[#1F2937] hover:bg-[#F5F8F6]"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="guard-transport-mode"
+                                  value={value}
+                                  checked={active}
+                                  disabled={disabled || submittingResidentModal}
+                                  onChange={() => {
+                                    setModalTransportMode(value);
+                                    if (
+                                      value === "registered_vehicle" &&
+                                      !modalVehicleId &&
+                                      householdVehicles[0]
+                                    ) {
+                                      setModalVehicleId(householdVehicles[0].id);
+                                    }
+                                  }}
+                                  className="h-4 w-4 accent-[#15803D]"
+                                />
+                                <Icon className="h-4 w-4 shrink-0" />
+                                <span>{label}</span>
+                              </label>
+                            );
+                          })}
+                        </div>
+
+                        {modalTransportMode === "registered_vehicle" ? (
+                          <div className="space-y-1.5 pt-1">
+                            <Label htmlFor="guard-vehicle-select" required>
+                              Select vehicle
+                            </Label>
+                            <select
+                              id="guard-vehicle-select"
+                              value={modalVehicleId}
+                              onChange={(e) => setModalVehicleId(e.target.value)}
+                              required
+                              className="flex h-11 w-full rounded-lg border border-[#D1D5DB] bg-white px-3 text-sm font-semibold text-[#111827]"
+                            >
+                              <option value="">Select a vehicle...</option>
+                              {householdVehicles.map((v) => (
+                                <option key={v.id} value={v.id}>
+                                  {(v.makeModel || v.vehicleType)} — {v.plateNo}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                        ) : null}
+
+                        {modalTransportMode === "other" ? (
+                          <div className="space-y-1.5 pt-1">
+                            <Label htmlFor="guard-transport-other" required>
+                              Specify transport
+                            </Label>
+                            <Input
+                              id="guard-transport-other"
+                              value={modalTransportOther}
+                              onChange={(e) =>
+                                setModalTransportOther(e.target.value)
+                              }
+                              placeholder="Bicycle, tricycle, delivery van..."
+                              required
+                            />
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 border-t border-[#E5E7EB] bg-[#F8FAFC] px-5 py-4">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="font-medium text-[#64748B]">
+                          Total persons
+                        </span>
+                        <span className="font-bold text-[#111827]">
+                          {modalResidentIds.length}
+                        </span>
+                      </div>
+                      <Button
+                        type="submit"
+                        size="lg"
+                        className="h-12 w-full text-sm font-bold"
+                        disabled={
+                          submittingResidentModal ||
+                          modalResidentIds.length === 0
+                        }
+                      >
+                        {submittingResidentModal ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : residentModal.action === "check_in" ? (
+                          <LogIn className="h-4 w-4" />
+                        ) : (
+                          <LogOut className="h-4 w-4" />
+                        )}
+                        <span>
+                          {submittingResidentModal
+                            ? "Recording..."
+                            : residentModal.action === "check_in"
+                              ? "Confirm Check-In"
+                              : "Confirm Check-Out"}
+                        </span>
+                      </Button>
+                    </div>
+                  </form>
+                </div>
+              </div>
+            );
+          })()
+        : null}
     </div>
   );
 }

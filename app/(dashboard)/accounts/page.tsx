@@ -7,20 +7,13 @@ import { isSetupPreviewAllowed, requirePermission } from "@/lib/auth";
 import { getPreviewStore } from "@/lib/dev-preview-store";
 import { isSupabaseConfigured } from "@/lib/env";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
-import { listHomeownerInvitations } from "@/services/invitation.service";
-import { listBuildings, listUnits } from "@/services/property.service";
 import { listResidents } from "@/services/resident.service";
 
 export default async function AccountsPage() {
   await connection();
   await requirePermission("registrations:manage");
 
-  const [invitations, residents, buildings, units] = await Promise.all([
-    listHomeownerInvitations(),
-    listResidents(),
-    listBuildings(),
-    listUnits(),
-  ]);
+  const residents = await listResidents();
 
   let accounts: AccountSummaryRow[] = [];
   if (!isSupabaseConfigured() && isSetupPreviewAllowed()) {
@@ -30,23 +23,25 @@ export default async function AccountsPage() {
       email: a.email,
       role: a.role,
       is_active: a.is_active,
+      email_verified_at: a.email_verified_at ?? a.created_at,
+      property_verification_status:
+        a.property_verification_status ?? "not_verified",
+      requested_building_no: a.requested_building_no ?? null,
+      requested_unit_no: a.requested_unit_no ?? null,
+      created_at: a.created_at,
     }));
   } else {
     const supabase = await createServerSupabaseClient();
     const { data } = await supabase
       .from("profiles")
-      .select("id, full_name, email, role, is_active")
+      .select(
+        "id, full_name, email, role, is_active, email_verified_at, property_verification_status, requested_building_no, requested_unit_no, created_at",
+      )
       .order("created_at", { ascending: false });
     accounts = (data ?? []) as AccountSummaryRow[];
   }
 
   return (
-    <AccountsHub
-      initialInvitations={invitations}
-      initialAccounts={accounts}
-      initialResidents={residents}
-      buildings={buildings}
-      units={units}
-    />
+    <AccountsHub initialAccounts={accounts} initialResidents={residents} />
   );
 }

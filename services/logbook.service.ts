@@ -207,6 +207,43 @@ export async function generateWeeklyExcelExport(params: {
     { field: "Data Integrity Signature", value: manifestHash },
   ]);
 
+  // Load accompanying pets summary for exported resident logs
+  const petsByLogId = new Map<string, string>();
+  if (eligibleResidentLogs.length > 0 && (scope === "resident" || scope === "both")) {
+    const logIds = eligibleResidentLogs.map((r) => r.id);
+    if (isPreviewModeActive()) {
+      const store = getPreviewStore();
+      const grouped = new Map<string, string[]>();
+      for (const lp of store.residentLogPets) {
+        if (!logIds.includes(lp.resident_log_id)) continue;
+        const list = grouped.get(lp.resident_log_id) ?? [];
+        const label = `${lp.snapshot_pet_name} (${lp.snapshot_pet_type}) [${lp.event_type === "check_in" ? "In" : "Out"}]`;
+        if (!list.includes(label)) list.push(label);
+        grouped.set(lp.resident_log_id, list);
+      }
+      for (const [lid, list] of grouped.entries()) {
+        petsByLogId.set(lid, list.join(", "));
+      }
+    } else {
+      const supabase = await createServerSupabaseClient();
+      const { data: petRows } = await supabase
+        .from("resident_log_pets")
+        .select("resident_log_id, event_type, snapshot_pet_name, snapshot_pet_type")
+        .in("resident_log_id", logIds);
+      const grouped = new Map<string, string[]>();
+      for (const lp of petRows ?? []) {
+        const lid = String(lp.resident_log_id);
+        const list = grouped.get(lid) ?? [];
+        const label = `${String(lp.snapshot_pet_name)} (${String(lp.snapshot_pet_type)}) [${lp.event_type === "check_in" ? "In" : "Out"}]`;
+        if (!list.includes(label)) list.push(label);
+        grouped.set(lid, list);
+      }
+      for (const [lid, list] of grouped.entries()) {
+        petsByLogId.set(lid, list.join(", "));
+      }
+    }
+  }
+
   // Worksheet 2: Resident Logs
   if (scope === "resident" || scope === "both") {
     const resSheet = workbook.addWorksheet("Resident Logs");
@@ -236,8 +273,40 @@ export async function generateWeeklyExcelExport(params: {
       { header: "Check-Out Accuracy (m)", key: "outAcc", width: 18 },
       { header: "Recording Method", key: "recordingMethod", width: 18 },
       { header: "Guard Name", key: "guardName", width: 22 },
+      { header: "Check-In Group ID", key: "checkInGroupId", width: 38 },
+      { header: "Check-Out Group ID", key: "checkOutGroupId", width: 38 },
+      { header: "Check-In Transport", key: "checkInTransport", width: 22 },
+      { header: "Check-In Vehicle", key: "checkInVehicle", width: 28 },
+      { header: "Check-Out Transport", key: "checkOutTransport", width: 22 },
+      { header: "Check-Out Vehicle", key: "checkOutVehicle", width: 28 },
+      { header: "Accompanying Pets", key: "accompanyingPets", width: 32 },
     ];
     for (const r of eligibleResidentLogs) {
+      const checkInVehicleSummary = r.snapshot_check_in_vehicle_name
+        ? [
+            r.snapshot_check_in_vehicle_name,
+            r.snapshot_check_in_plate_number,
+          ]
+            .filter(Boolean)
+            .join(" — ")
+        : "";
+      const checkOutVehicleSummary = r.snapshot_check_out_vehicle_name
+        ? [
+            r.snapshot_check_out_vehicle_name,
+            r.snapshot_check_out_plate_number,
+          ]
+            .filter(Boolean)
+            .join(" — ")
+        : "";
+      const checkInTransportText =
+        r.check_in_transport_mode === "other" && r.check_in_transport_other
+          ? `Other: ${r.check_in_transport_other}`
+          : (r.check_in_transport_mode ?? "");
+      const checkOutTransportText =
+        r.check_out_transport_mode === "other" && r.check_out_transport_other
+          ? `Other: ${r.check_out_transport_other}`
+          : (r.check_out_transport_mode ?? "");
+
       resSheet.addRow({
         id: r.id,
         residentCode: sanitizeSpreadsheetCell(r.snapshot_resident_code),
@@ -271,6 +340,13 @@ export async function generateWeeklyExcelExport(params: {
             ? "Guard-Assisted"
             : "Self-Service",
         guardName: sanitizeSpreadsheetCell(r.recorded_by_name ?? ""),
+        checkInGroupId: r.check_in_group_id ?? "",
+        checkOutGroupId: r.check_out_group_id ?? "",
+        checkInTransport: sanitizeSpreadsheetCell(checkInTransportText),
+        checkInVehicle: sanitizeSpreadsheetCell(checkInVehicleSummary),
+        checkOutTransport: sanitizeSpreadsheetCell(checkOutTransportText),
+        checkOutVehicle: sanitizeSpreadsheetCell(checkOutVehicleSummary),
+        accompanyingPets: sanitizeSpreadsheetCell(petsByLogId.get(r.id) ?? ""),
       });
     }
   }
@@ -702,6 +778,13 @@ export async function importHistoricalExcelWorkbook(params: {
     outLat: number | null;
     outLng: number | null;
     outAcc: number | null;
+    checkInGroupId: string | null;
+    checkOutGroupId: string | null;
+    checkInTransport: string | null;
+    checkInVehicle: string | null;
+    checkOutTransport: string | null;
+    checkOutVehicle: string | null;
+    accompanyingPets: string | null;
   }> = [];
 
   if (resSheet) {
@@ -736,6 +819,13 @@ export async function importHistoricalExcelWorkbook(params: {
         outLat: toNullableNumber(row.getCell(21).value),
         outLng: toNullableNumber(row.getCell(22).value),
         outAcc: toNullableNumber(row.getCell(23).value),
+        checkInGroupId: String(row.getCell(26).value ?? "").trim() || null,
+        checkOutGroupId: String(row.getCell(27).value ?? "").trim() || null,
+        checkInTransport: String(row.getCell(28).value ?? "").trim() || null,
+        checkInVehicle: String(row.getCell(29).value ?? "").trim() || null,
+        checkOutTransport: String(row.getCell(30).value ?? "").trim() || null,
+        checkOutVehicle: String(row.getCell(31).value ?? "").trim() || null,
+        accompanyingPets: String(row.getCell(32).value ?? "").trim() || null,
       });
     });
   }
@@ -914,6 +1004,13 @@ export async function importHistoricalExcelWorkbook(params: {
         check_out_accuracy_meters: r.outAcc,
         check_out_location_availability: r.outAvail,
         original_reference_location: r.refLoc,
+        check_in_group_id: r.checkInGroupId,
+        check_out_group_id: r.checkOutGroupId,
+        check_in_transport_mode: r.checkInTransport,
+        check_in_vehicle_summary: r.checkInVehicle,
+        check_out_transport_mode: r.checkOutTransport,
+        check_out_vehicle_summary: r.checkOutVehicle,
+        accompanying_pets_summary: r.accompanyingPets,
         duration_minutes: Math.max(0, r.duration),
         verification_method: r.method || "self_service",
         original_export_code: exportCode,
@@ -1069,6 +1166,13 @@ export async function importHistoricalExcelWorkbook(params: {
       check_out_accuracy_meters: r.outAcc,
       check_out_location_availability: r.outAvail,
       original_reference_location: r.refLoc,
+      check_in_group_id: r.checkInGroupId,
+      check_out_group_id: r.checkOutGroupId,
+      check_in_transport_mode: r.checkInTransport,
+      check_in_vehicle_summary: r.checkInVehicle,
+      check_out_transport_mode: r.checkOutTransport,
+      check_out_vehicle_summary: r.checkOutVehicle,
+      accompanying_pets_summary: r.accompanyingPets,
       duration_minutes: Math.max(0, r.duration),
       verification_method: r.method,
       original_export_code: exportCode,

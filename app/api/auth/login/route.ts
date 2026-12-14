@@ -72,8 +72,9 @@ export async function POST(request: NextRequest) {
     if (msg.includes("email not confirmed")) {
       return NextResponse.json(
         {
-          error:
-            "This account email is not confirmed yet. Ask the administrator to change your password in Register Account to activate it.",
+          error: "Verify your email address before signing in.",
+          needsVerification: true,
+          email: normalizedEmail,
         },
         { status: 403 },
       );

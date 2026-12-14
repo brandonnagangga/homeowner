@@ -6,12 +6,14 @@ import {
   AlertTriangle,
   BookOpen,
   Download,
+  Eye,
   History,
   Search,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
+import { RecordDetailsModal } from "@/components/logbook/record-details-modal";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -53,6 +55,7 @@ export function LogbookManager({
     React.useState<HistorySubTab>("resident");
   const [search, setSearch] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
+  const [selectedLogId, setSelectedLogId] = React.useState<string | null>(null);
 
   // Weekly Export panel
   const [showExportPanel, setShowExportPanel] = React.useState(false);
@@ -602,6 +605,15 @@ export function LogbookManager({
                         Time Inside: {l.duration_minutes} min
                       </span>
                     ) : null}
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setSelectedLogId(l.id)}
+                    >
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>View</span>
+                    </Button>
                   </div>
                 </div>
               ))}
@@ -619,6 +631,7 @@ export function LogbookManager({
                     <TableHead>Method</TableHead>
                     <TableHead>Time Inside</TableHead>
                     <TableHead>Status</TableHead>
+                    <TableHead className="text-right">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -890,6 +903,8 @@ export function LogbookManager({
                       <TableHead>Original Property</TableHead>
                       <TableHead>Check-In</TableHead>
                       <TableHead>Check-Out</TableHead>
+                      <TableHead>Transport &amp; Vehicle</TableHead>
+                      <TableHead>Pets</TableHead>
                       <TableHead>Original Export</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -903,11 +918,30 @@ export function LogbookManager({
                           Bldg {h.original_building_no} · Unit{" "}
                           {h.original_unit_no}
                         </TableCell>
-                        <TableCell className="text-xs">
-                          {new Date(h.check_in_at).toLocaleString()}
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {formatPhDateTime(h.check_in_at)}
+                        </TableCell>
+                        <TableCell className="whitespace-nowrap text-xs">
+                          {formatPhDateTime(h.check_out_at)}
                         </TableCell>
                         <TableCell className="text-xs">
-                          {new Date(h.check_out_at).toLocaleString()}
+                          <div>
+                            In:{" "}
+                            {h.check_in_vehicle_summary ||
+                              h.check_in_transport_mode ||
+                              "—"}
+                          </div>
+                          {h.check_out_vehicle_summary ||
+                          h.check_out_transport_mode ? (
+                            <div className="text-[#64748B]">
+                              Out:{" "}
+                              {h.check_out_vehicle_summary ||
+                                h.check_out_transport_mode}
+                            </div>
+                          ) : null}
+                        </TableCell>
+                        <TableCell className="text-xs">
+                          {h.accompanying_pets_summary || "—"}
                         </TableCell>
                         <TableCell className="font-mono text-xs">
                           {h.original_export_code}
@@ -1014,6 +1048,10 @@ export function LogbookManager({
           </Card>
         )
       ) : null}
+      <RecordDetailsModal
+        logId={selectedLogId}
+        onClose={() => setSelectedLogId(null)}
+      />
     </div>
   );
 }

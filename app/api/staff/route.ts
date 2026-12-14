@@ -21,7 +21,8 @@ const createStaffSchema = z.object({
 
 const toggleStaffSchema = z.object({
   id: z.string().uuid(),
-  isActive: z.boolean(),
+  isActive: z.boolean().optional(),
+  propertyVerificationStatus: z.enum(["verified", "not_verified"]).optional(),
 });
 
 export async function GET() {
@@ -35,7 +36,9 @@ export async function GET() {
   const supabase = await createServerSupabaseClient();
   const { data, error } = await supabase
     .from("profiles")
-    .select("id, full_name, email, role, is_active, approval_status, created_at")
+    .select(
+      "id, full_name, email, role, is_active, approval_status, email_verified_at, property_verification_status, requested_building_no, requested_unit_no, created_at",
+    )
     .order("created_at", { ascending: false });
 
   if (error) {
@@ -211,12 +214,17 @@ export async function PATCH(request: NextRequest) {
     );
   }
 
-  if (parsed.data.id === auth.context.profile.id && !parsed.data.isActive) {
+  if (
+    parsed.data.id === auth.context.profile.id &&
+    parsed.data.isActive === false
+  ) {
     return NextResponse.json(
-      { error: "You cannot deactivate your own administrator account." },
+      { error: "You cannot suspend your own administrator account." },
       { status: 400 },
     );
   }
+
+  const nowIso = new Date().toISOString();
 
   if (!isSupabaseConfigured() && isSetupPreviewAllowed()) {
     const store = getPreviewStore();
@@ -224,22 +232,73 @@ export async function PATCH(request: NextRequest) {
     if (!target) {
       return NextResponse.json({ error: "Account not found." }, { status: 404 });
     }
-    target.is_active = parsed.data.isActive;
+    if (parsed.data.isActive !== undefined) {
+      target.is_active = parsed.data.isActive;
+      store.auditLogs.unshift({
+        id: crypto.randomUUID(),
+        actor_email: auth.context.profile.email,
+        action: parsed.data.isActive ? "Account Restored" : "Account Suspended",
+        entity_type: "profile",
+        entity_id: target.id,
+        reason: `${target.full_name} (${target.email})`,
+        created_at: nowIso,
+      });
+    }
+    if (parsed.data.propertyVerificationStatus !== undefined) {
+      target.property_verification_status =
+        parsed.data.propertyVerificationStatus;
+      store.auditLogs.unshift({
+        id: crypto.randomUUID(),
+        actor_email: auth.context.profile.email,
+        action: "Property Verification Updated",
+        entity_type: "profile",
+        entity_id: target.id,
+        reason: `${target.full_name}: ${parsed.data.propertyVerificationStatus}`,
+        created_at: nowIso,
+      });
+    }
     return NextResponse.json({ data: target });
   }
 
   const supabase = await createServerSupabaseClient();
+  const updates: Record<string, unknown> = {};
+  if (parsed.data.isActive !== undefined) {
+    updates.is_active = parsed.data.isActive;
+  }
+  if (parsed.data.propertyVerificationStatus !== undefined) {
+    updates.property_verification_status = parsed.data.propertyVerificationStatus;
+    updates.property_verified_by =
+      parsed.data.propertyVerificationStatus === "verified"
+        ? auth.context.profile.id
+        : null;
+    updates.property_verified_at =
+      parsed.data.propertyVerificationStatus === "verified" ? nowIso : null;
+  }
+
   const { error } = await supabase
     .from("profiles")
-    .update({ is_active: parsed.data.isActive })
+    .update(updates)
     .eq("id", parsed.data.id);
 
   if (error) {
     return NextResponse.json(
-      { error: "Unable to update account status." },
+      { error: "Unable to update account." },
       { status: 500 },
     );
   }
+
+  await supabase.from("audit_logs").insert({
+    actor_email: auth.context.profile.email,
+    action:
+      parsed.data.propertyVerificationStatus !== undefined
+        ? "Property Verification Updated"
+        : parsed.data.isActive
+          ? "Account Restored"
+          : "Account Suspended",
+    entity_type: "profile",
+    entity_id: parsed.data.id,
+    reason: JSON.stringify(updates),
+  });
 
   return NextResponse.json({ ok: true });
 }

@@ -1,10 +1,5 @@
 import { z } from "zod";
-import {
-  optionalPhoneDigitsSchema,
-  optionalTextSchema,
-  requiredTextSchema,
-  uuidSchema,
-} from "./common";
+import { optionalTextSchema, uuidSchema } from "./common";
 
 export const loginSchema = z.object({
   email: z
@@ -19,6 +14,50 @@ export const loginSchema = z.object({
   turnstileToken: z.string().trim().max(2048).optional(),
 });
 
+export const registerHomeownerSchema = z
+  .object({
+    email: z
+      .string()
+      .trim()
+      .min(1, "Email address is required.")
+      .email("Enter a valid email address.")
+      .max(160, "Email address must not exceed 160 characters."),
+    password: z
+      .string()
+      .min(8, "Password must contain at least 8 characters.")
+      .max(128, "Password must not exceed 128 characters."),
+    confirmPassword: z.string(),
+    acceptPrivacy: z
+      .boolean()
+      .refine((val) => val === true, {
+        message: "Accept the privacy notice to create an account.",
+      }),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: "Passwords do not match.",
+    path: ["confirmPassword"],
+  });
+
+export const verifyEmailOtpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email address is required.")
+    .email("Enter a valid email address."),
+  token: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, "Enter the 6-digit verification code."),
+});
+
+export const resendOtpSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email address is required.")
+    .email("Enter a valid email address."),
+});
+
 export const recoverPasswordSchema = z.object({
   email: z
     .string()
@@ -27,19 +66,8 @@ export const recoverPasswordSchema = z.object({
     .email("Enter a valid email address."),
 });
 
-export const registerHomeownerSchema = z
+export const resetPasswordSchema = z
   .object({
-    invitationCode: requiredTextSchema("Invitation Code", 40),
-    firstName: requiredTextSchema("First Name", 80),
-    lastName: requiredTextSchema("Last Name", 80),
-    email: z
-      .string()
-      .trim()
-      .min(1, "Email address is required.")
-      .email("Enter a valid email address."),
-    mobileNumber: optionalPhoneDigitsSchema("Mobile Number"),
-    requestedBuildingNo: requiredTextSchema("Building No.", 40),
-    requestedUnitNo: requiredTextSchema("Unit No.", 40),
     password: z
       .string()
       .min(8, "Password must contain at least 8 characters.")
@@ -58,6 +86,9 @@ export const reviewRegistrationSchema = z.object({
 });
 
 export type LoginInput = z.infer<typeof loginSchema>;
-export type RecoverPasswordInput = z.infer<typeof recoverPasswordSchema>;
 export type RegisterHomeownerInput = z.infer<typeof registerHomeownerSchema>;
+export type VerifyEmailOtpInput = z.infer<typeof verifyEmailOtpSchema>;
+export type ResendOtpInput = z.infer<typeof resendOtpSchema>;
+export type RecoverPasswordInput = z.infer<typeof recoverPasswordSchema>;
+export type ResetPasswordInput = z.infer<typeof resetPasswordSchema>;
 export type ReviewRegistrationInput = z.infer<typeof reviewRegistrationSchema>;

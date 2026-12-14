@@ -22,43 +22,72 @@ export const updateLocationSchema = createLocationSchema.partial().extend({
   status: z.enum(["active", "inactive"]).optional(),
 });
 
-const guardCoordinatesSchema = z.object({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-  accuracyMeters: z.number().positive().optional().nullable(),
-  timestampMs: z.number().int().positive().optional(),
-});
+const guardCoordinatesSchema = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    accuracyMeters: z.number().positive().optional().nullable(),
+    timestampMs: z.number().int().positive().optional(),
+  })
+  .nullable()
+  .optional();
 
-export const guardCheckInOutSchema = z.discriminatedUnion("subject", [
-  z.object({
-    subject: z.literal("resident"),
-    action: z.enum(["check_in", "check_out"]),
-    residentId: uuidSchema,
-    coordinates: guardCoordinatesSchema,
-    reason: optionalTextSchema(200),
-  }),
-  z.object({
-    subject: z.literal("guest_existing"),
-    action: z.enum(["check_in", "check_out"]),
-    guestVisitId: uuidSchema,
-    coordinates: guardCoordinatesSchema,
-    reason: optionalTextSchema(200),
-  }),
-  z.object({
-    subject: z.literal("guest_new_checkin"),
-    action: z.literal("check_in"),
-    firstName: requiredTextSchema("First Name", 80),
-    middleName: optionalTextSchema(80),
-    lastName: requiredTextSchema("Last Name", 80),
-    suffix: optionalTextSchema(20),
-    mobileNumber: optionalPhoneDigitsSchema("Contact Number"),
-    hostResidentId: uuidSchema,
-    purposeOfVisit: visitPurposeSchema,
-    purposeNotes: optionalTextSchema(250),
-    coordinates: guardCoordinatesSchema,
-    reason: optionalTextSchema(200),
-  }),
-]);
+export const guardCheckInOutSchema = z
+  .discriminatedUnion("subject", [
+    z.object({
+      subject: z.literal("resident"),
+      action: z.enum(["check_in", "check_out"]),
+      residentId: uuidSchema,
+      residentIds: z.array(uuidSchema).min(1).max(20).optional(),
+      petIds: z.array(uuidSchema).max(20).optional(),
+      transportMode: z
+        .enum(["registered_vehicle", "public_transport", "walking", "other"])
+        .optional(),
+      transportOther: optionalTextSchema(100),
+      vehicleId: uuidSchema.nullable().optional(),
+      coordinates: guardCoordinatesSchema,
+      reason: optionalTextSchema(200),
+    }),
+    z.object({
+      subject: z.literal("guest_existing"),
+      action: z.enum(["check_in", "check_out"]),
+      guestVisitId: uuidSchema,
+      coordinates: guardCoordinatesSchema,
+      reason: optionalTextSchema(200),
+    }),
+    z.object({
+      subject: z.literal("guest_new_checkin"),
+      action: z.literal("check_in"),
+      firstName: requiredTextSchema("First Name", 80),
+      middleName: optionalTextSchema(80),
+      lastName: requiredTextSchema("Last Name", 80),
+      suffix: optionalTextSchema(20),
+      mobileNumber: optionalPhoneDigitsSchema("Contact Number"),
+      hostResidentId: uuidSchema,
+      purposeOfVisit: visitPurposeSchema,
+      purposeNotes: optionalTextSchema(250),
+      coordinates: guardCoordinatesSchema,
+      reason: optionalTextSchema(200),
+    }),
+  ])
+  .superRefine((val, ctx) => {
+    if (val.subject === "resident") {
+      if (val.transportMode === "registered_vehicle" && !val.vehicleId) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Select a registered vehicle.",
+          path: ["vehicleId"],
+        });
+      }
+      if (val.transportMode === "other" && !val.transportOther?.trim()) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Specify the mode of transport.",
+          path: ["transportOther"],
+        });
+      }
+    }
+  });
 
 export type CreateLocationInput = z.infer<typeof createLocationSchema>;
 export type UpdateLocationInput = z.infer<typeof updateLocationSchema>;

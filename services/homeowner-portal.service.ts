@@ -23,7 +23,7 @@ import {
   ServiceError,
 } from "@/services/property.service";
 import { createResident } from "@/services/resident.service";
-import type { ResidentRow } from "@/types/database";
+import type { ResidentRow, TransportMode } from "@/types/database";
 import type { RegisterGuestVisitInput } from "@/validations/guest";
 import type { CreateResidentInput } from "@/validations/resident";
 
@@ -484,13 +484,21 @@ export async function getHomeownerPortalContext(
 export async function processHomeownerSelfCheckInOut(params: {
   homeownerId: string;
   residentId?: string;
+  residentIds?: string[];
+  petIds?: string[];
+  transportMode?: TransportMode;
+  transportOther?: string;
+  vehicleId?: string | null;
   action: "check_in" | "check_out";
   coordinates?: LocationReading | null;
   actorEmail: string;
 }): Promise<{
   message: string;
   residentId: string;
+  residentIds: string[];
   residentName: string;
+  residentNames: string[];
+  groupId: string;
   action: "check_in" | "check_out";
   distanceKm: number | null;
   formattedDistance: string;
@@ -500,64 +508,168 @@ export async function processHomeownerSelfCheckInOut(params: {
   referenceLocationName: string;
   recordedAt: string;
 }> {
-  const { homeownerId, residentId, action, coordinates, actorEmail } = params;
+  const {
+    homeownerId,
+    residentId,
+    residentIds,
+    petIds = [],
+    transportMode,
+    transportOther,
+    vehicleId,
+    action,
+    coordinates,
+    actorEmail,
+  } = params;
   if (homeownerId === PREVIEW_HOMEOWNER_ID) {
     ensurePreviewHomeownerSeed();
   }
 
-  // Block self-service check-in and check-out when location is turned off or unavailable
-  if (
-    !coordinates ||
-    !Number.isFinite(coordinates.latitude) ||
-    !Number.isFinite(coordinates.longitude)
-  ) {
-    throw new ServiceError(
-      "Turn on location access to check in or check out. Ask a guard for assistance if your device cannot share its location.",
-      400,
-    );
+  const validCoords =
+    coordinates &&
+    Number.isFinite(coordinates.latitude) &&
+    Number.isFinite(coordinates.longitude)
+      ? coordinates
+      : null;
+
+  const requestedResidentIds = Array.from(
+    new Set(
+      residentIds && residentIds.length > 0
+        ? residentIds
+        : residentId
+          ? [residentId]
+          : [],
+    ),
+  );
+  const requestedPetIds = Array.from(new Set(petIds));
+  const normalizedTransportMode: TransportMode | null = transportMode ?? null;
+  const normalizedTransportOther =
+    normalizedTransportMode === "other" ? transportOther?.trim() || null : null;
+
+  if (normalizedTransportMode === "registered_vehicle" && !vehicleId) {
+    throw new ServiceError("Select a registered vehicle.", 400);
   }
+  if (normalizedTransportMode === "other" && !normalizedTransportOther) {
+    throw new ServiceError("Specify the mode of transport.", 400);
+  }
+
+  const groupId = crypto.randomUUID();
+  const now = new Date();
+  const nowIso = now.toISOString();
 
   if (!isPreviewModeActive()) {
     const supabase = await createServerSupabaseClient();
-    const residentQuery = supabase
-      .from("residents")
-      .select("*")
-      .eq("homeowner_id", homeownerId)
-      .eq("status", "active");
-
-    const [{ data: residentRows }, { data: locationRows }] = await Promise.all([
-      residentId
-        ? residentQuery.eq("id", residentId).limit(1)
-        : residentQuery.order("created_at", { ascending: true }).limit(1),
+    const [
+      { data: allResidentRows },
+      { data: locationRows },
+      { data: petRows },
+      { data: vehicleRows },
+    ] = await Promise.all([
+      supabase
+        .from("residents")
+        .select("*")
+        .eq("homeowner_id", homeownerId)
+        .eq("status", "active")
+        .order("created_at", { ascending: true }),
       supabase
         .from("locations")
         .select("id, name, latitude, longitude, allowed_radius_meters")
         .eq("status", "active")
         .limit(1),
+      requestedPetIds.length > 0
+        ? supabase
+            .from("homeowner_pets")
+            .select("id, pet_name, pet_type")
+            .eq("homeowner_id", homeownerId)
+            .in("id", requestedPetIds)
+        : Promise.resolve({ data: [] as Array<{ id: string; pet_name: string; pet_type: string }> }),
+      normalizedTransportMode === "registered_vehicle" && vehicleId
+        ? supabase
+            .from("homeowner_vehicles")
+            .select("id, vehicle_type, make_model, plate_number")
+            .eq("homeowner_id", homeownerId)
+            .eq("id", vehicleId)
+            .limit(1)
+        : Promise.resolve({
+            data: [] as Array<{
+              id: string;
+              vehicle_type: string;
+              make_model: string | null;
+              plate_number: string;
+            }>,
+          }),
     ]);
 
-    const primaryResident = (residentRows?.[0] as ResidentRow | undefined) ?? null;
-    if (!primaryResident) {
+    const activeResidents = (allResidentRows ?? []) as ResidentRow[];
+    let targetResidents: ResidentRow[];
+    if (requestedResidentIds.length > 0) {
+      const residentMap = new Map(activeResidents.map((r) => [r.id, r]));
+      const missing = requestedResidentIds.filter((id) => !residentMap.has(id));
+      if (missing.length > 0) {
+        throw new ServiceError(
+          "One or more selected household members were not found under your account.",
+          403,
+        );
+      }
+      targetResidents = requestedResidentIds.map((id) => residentMap.get(id)!);
+    } else {
+      const fallback = activeResidents[0];
+      if (!fallback) {
+        throw new ServiceError(
+          "Complete your resident information under My Household before checking in.",
+          400,
+        );
+      }
+      targetResidents = [fallback];
+    }
+
+    const selectedPets = (petRows ?? []) as Array<{
+      id: string;
+      pet_name: string;
+      pet_type: string;
+    }>;
+    if (selectedPets.length !== requestedPetIds.length) {
       throw new ServiceError(
-        residentId
-          ? "Selected household member was not found under your account."
-          : "Complete your resident information under My Household before checking in.",
-        residentId ? 403 : 400,
+        "One or more selected pets were not found under your account.",
+        403,
       );
     }
-    const targetResidentName = formatPersonFullName(primaryResident);
 
-    const { data: unitRow } = await supabase
+    let snapshotVehicleId: string | null = null;
+    let snapshotVehicleName: string | null = null;
+    let snapshotVehicleType: string | null = null;
+    let snapshotVehiclePlate: string | null = null;
+    if (normalizedTransportMode === "registered_vehicle") {
+      const vehicle = (vehicleRows?.[0] ?? null) as {
+        id: string;
+        vehicle_type: string;
+        make_model: string | null;
+        plate_number: string;
+      } | null;
+      if (!vehicle) {
+        throw new ServiceError(
+          "Selected vehicle was not found under your account.",
+          403,
+        );
+      }
+      snapshotVehicleId = vehicle.id;
+      snapshotVehicleName = vehicle.make_model?.trim() || vehicle.vehicle_type;
+      snapshotVehicleType = vehicle.vehicle_type;
+      snapshotVehiclePlate = vehicle.plate_number;
+    }
+
+    const unitIds = Array.from(new Set(targetResidents.map((r) => r.unit_id)));
+    const { data: unitRows } = await supabase
       .from("units")
-      .select("unit_no, buildings(building_no)")
-      .eq("id", primaryResident.unit_id)
-      .maybeSingle();
-
-    const bldgObj = Array.isArray(unitRow?.buildings)
-      ? unitRow.buildings[0]
-      : unitRow?.buildings;
-    const buildingNo = String(bldgObj?.building_no ?? "—");
-    const unitNo = String(unitRow?.unit_no ?? "—");
+      .select("id, unit_no, buildings(building_no)")
+      .in("id", unitIds);
+    const unitInfoMap = new Map<string, { buildingNo: string; unitNo: string }>();
+    for (const u of unitRows ?? []) {
+      const bldgObj = Array.isArray(u.buildings) ? u.buildings[0] : u.buildings;
+      unitInfoMap.set(String(u.id), {
+        buildingNo: String(bldgObj?.building_no ?? "—"),
+        unitNo: String(u.unit_no ?? "—"),
+      });
+    }
 
     const referenceLoc = locationRows?.[0]
       ? {
@@ -571,7 +683,7 @@ export async function processHomeownerSelfCheckInOut(params: {
 
     const refName = referenceLoc?.name ?? "No reference location configured";
     const geo = evaluateReferenceDistance(
-      coordinates,
+      validCoords,
       referenceLoc
         ? { latitude: referenceLoc.latitude, longitude: referenceLoc.longitude }
         : null,
@@ -587,60 +699,110 @@ export async function processHomeownerSelfCheckInOut(params: {
           : `At ${refName} (${geo.formattedDistance})`
         : geo.formattedDistance;
 
-    const now = new Date();
-    const nowIso = now.toISOString();
-
-    const { data: openLog } = await supabase
+    const targetIds = targetResidents.map((r) => r.id);
+    const { data: openLogs } = await supabase
       .from("resident_logs")
-      .select("id, check_in_at")
-      .eq("resident_id", primaryResident.id)
+      .select("id, resident_id, check_in_at")
+      .in("resident_id", targetIds)
       .eq("entry_status", "checked_in")
-      .is("check_out_at", null)
-      .maybeSingle();
+      .is("check_out_at", null);
+
+    const openLogByResident = new Map(
+      (openLogs ?? []).map((l) => [String(l.resident_id), l]),
+    );
+
+    const targetNames = targetResidents.map((r) => formatPersonFullName(r));
+    const displayNames =
+      targetNames.length === 1
+        ? targetNames[0]
+        : `${targetNames.length} residents`;
 
     if (action === "check_in") {
-      if (openLog) {
-        throw new ServiceError("You have already checked in.", 409);
+      const alreadyIn = targetResidents.filter((r) =>
+        openLogByResident.has(r.id),
+      );
+      if (alreadyIn.length > 0) {
+        const names = alreadyIn.map((r) => formatPersonFullName(r)).join(", ");
+        throw new ServiceError(
+          alreadyIn.length === 1
+            ? `${names} is already checked in.`
+            : `${names} are already checked in.`,
+          409,
+        );
       }
 
-      const { error: insertErr } = await supabase.from("resident_logs").insert({
-        resident_id: primaryResident.id,
-        unit_id: primaryResident.unit_id,
-        snapshot_resident_code: primaryResident.resident_code,
-        snapshot_resident_name: formatPersonFullName(primaryResident),
-        snapshot_building_no: buildingNo,
-        snapshot_unit_no: unitNo,
-        check_in_at: nowIso,
-        check_in_location_id: referenceLoc?.id ?? null,
-        snapshot_check_in_location: refName,
-        check_in_latitude: geo.latitude,
-        check_in_longitude: geo.longitude,
-        check_in_distance_km: geo.distanceKm,
-        check_in_accuracy_meters: geo.accuracyMeters,
-        check_in_location_availability: geo.availability,
-        snapshot_reference_location: refName,
-        entry_status: "checked_in",
-        recording_method: "self_service",
-        verification_method: "self_service",
-        location_verification_status:
-          geo.availability === "available" ? "verified" : "not_applicable",
+      const rowsToInsert = targetResidents.map((resident) => {
+        const uInfo = unitInfoMap.get(resident.unit_id) ?? {
+          buildingNo: "—",
+          unitNo: "—",
+        };
+        return {
+          resident_id: resident.id,
+          unit_id: resident.unit_id,
+          snapshot_resident_code: resident.resident_code,
+          snapshot_resident_name: formatPersonFullName(resident),
+          snapshot_building_no: uInfo.buildingNo,
+          snapshot_unit_no: uInfo.unitNo,
+          check_in_at: nowIso,
+          check_in_location_id: referenceLoc?.id ?? null,
+          snapshot_check_in_location: refName,
+          check_in_latitude: geo.latitude,
+          check_in_longitude: geo.longitude,
+          check_in_distance_km: geo.distanceKm,
+          check_in_accuracy_meters: geo.accuracyMeters,
+          check_in_location_availability: geo.availability,
+          snapshot_reference_location: refName,
+          check_in_group_id: groupId,
+          check_in_transport_mode: normalizedTransportMode,
+          check_in_transport_other: normalizedTransportOther,
+          check_in_vehicle_id: snapshotVehicleId,
+          snapshot_check_in_vehicle_name: snapshotVehicleName,
+          snapshot_check_in_vehicle_type: snapshotVehicleType,
+          snapshot_check_in_plate_number: snapshotVehiclePlate,
+          entry_status: "checked_in",
+          recording_method: "self_service",
+          verification_method: "self_service",
+          location_verification_status:
+            geo.availability === "available" ? "verified" : "not_applicable",
+        };
       });
+
+      const { data: insertedLogs, error: insertErr } = await supabase
+        .from("resident_logs")
+        .insert(rowsToInsert)
+        .select("id");
 
       if (insertErr) {
         throw new ServiceError(
           insertErr.code === "23505"
-            ? "You have already checked in."
+            ? "One or more selected residents are already checked in."
             : "Unable to record check-in. Try again.",
           insertErr.code === "23505" ? 409 : 500,
         );
       }
 
+      if (selectedPets.length > 0 && insertedLogs && insertedLogs.length > 0) {
+        const petLinks = insertedLogs.flatMap((logRow) =>
+          selectedPets.map((pet) => ({
+            resident_log_id: String(logRow.id),
+            pet_id: pet.id,
+            event_type: "check_in",
+            snapshot_pet_name: pet.pet_name,
+            snapshot_pet_type: pet.pet_type,
+          })),
+        );
+        await supabase.from("resident_log_pets").insert(petLinks);
+      }
+
       return {
         message: isFarAway
-          ? `Check-in successful. ${targetResidentName} is ${distanceSummary}.`
-          : `Check-in successful. ${targetResidentName} has checked in.`,
-        residentId: primaryResident.id,
-        residentName: targetResidentName,
+          ? `Check-in successful. ${displayNames} (${distanceSummary}).`
+          : `Check-in successful for ${displayNames}.`,
+        residentId: targetResidents[0].id,
+        residentIds: targetIds,
+        residentName: targetNames[0],
+        residentNames: targetNames,
+        groupId,
         action: "check_in",
         distanceKm: geo.distanceKm,
         formattedDistance: geo.formattedDistance,
@@ -652,45 +814,82 @@ export async function processHomeownerSelfCheckInOut(params: {
       };
     }
 
-    if (!openLog) {
-      throw new ServiceError("You must check in first.", 409);
+    // Check-Out
+    const notCheckedIn = targetResidents.filter(
+      (r) => !openLogByResident.has(r.id),
+    );
+    if (notCheckedIn.length > 0) {
+      const names = notCheckedIn.map((r) => formatPersonFullName(r)).join(", ");
+      throw new ServiceError(
+        notCheckedIn.length === 1
+          ? `${names} is not currently checked in.`
+          : `${names} are not currently checked in.`,
+        409,
+      );
     }
 
-    const durationMinutes = Math.max(
-      0,
-      Math.round(
-        (now.getTime() - new Date(String(openLog.check_in_at)).getTime()) /
-          60000,
-      ),
-    );
+    const updatedLogIds: string[] = [];
+    for (const resident of targetResidents) {
+      const openLog = openLogByResident.get(resident.id)!;
+      const durationMinutes = Math.max(
+        0,
+        Math.round(
+          (now.getTime() - new Date(String(openLog.check_in_at)).getTime()) /
+            60000,
+        ),
+      );
+      const { error: updateErr } = await supabase
+        .from("resident_logs")
+        .update({
+          check_out_at: nowIso,
+          check_out_location_id: referenceLoc?.id ?? null,
+          snapshot_check_out_location: refName,
+          check_out_latitude: geo.latitude,
+          check_out_longitude: geo.longitude,
+          check_out_distance_km: geo.distanceKm,
+          check_out_accuracy_meters: geo.accuracyMeters,
+          check_out_location_availability: geo.availability,
+          check_out_group_id: groupId,
+          check_out_transport_mode: normalizedTransportMode,
+          check_out_transport_other: normalizedTransportOther,
+          check_out_vehicle_id: snapshotVehicleId,
+          snapshot_check_out_vehicle_name: snapshotVehicleName,
+          snapshot_check_out_vehicle_type: snapshotVehicleType,
+          snapshot_check_out_plate_number: snapshotVehiclePlate,
+          duration_minutes: durationMinutes,
+          entry_status: "checked_out",
+        })
+        .eq("id", openLog.id)
+        .eq("entry_status", "checked_in");
 
-    const { error: updateErr } = await supabase
-      .from("resident_logs")
-      .update({
-        check_out_at: nowIso,
-        check_out_location_id: referenceLoc?.id ?? null,
-        snapshot_check_out_location: refName,
-        check_out_latitude: geo.latitude,
-        check_out_longitude: geo.longitude,
-        check_out_distance_km: geo.distanceKm,
-        check_out_accuracy_meters: geo.accuracyMeters,
-        check_out_location_availability: geo.availability,
-        duration_minutes: durationMinutes,
-        entry_status: "checked_out",
-      })
-      .eq("id", openLog.id)
-      .eq("entry_status", "checked_in");
+      if (updateErr) {
+        throw new ServiceError("Unable to record check-out. Try again.", 500);
+      }
+      updatedLogIds.push(String(openLog.id));
+    }
 
-    if (updateErr) {
-      throw new ServiceError("Unable to record check-out. Try again.", 500);
+    if (selectedPets.length > 0 && updatedLogIds.length > 0) {
+      const petLinks = updatedLogIds.flatMap((logId) =>
+        selectedPets.map((pet) => ({
+          resident_log_id: logId,
+          pet_id: pet.id,
+          event_type: "check_out",
+          snapshot_pet_name: pet.pet_name,
+          snapshot_pet_type: pet.pet_type,
+        })),
+      );
+      await supabase.from("resident_log_pets").insert(petLinks);
     }
 
     return {
       message: isFarAway
-        ? `Check-out successful. ${targetResidentName} is ${distanceSummary}.`
-        : `Check-out successful. ${targetResidentName} has checked out.`,
-      residentId: primaryResident.id,
-      residentName: targetResidentName,
+        ? `Check-out successful. ${displayNames} (${distanceSummary}).`
+        : `Check-out successful for ${displayNames}.`,
+      residentId: targetResidents[0].id,
+      residentIds: targetIds,
+      residentName: targetNames[0],
+      residentNames: targetNames,
+      groupId,
       action: "check_out",
       distanceKm: geo.distanceKm,
       formattedDistance: geo.formattedDistance,
@@ -702,37 +901,72 @@ export async function processHomeownerSelfCheckInOut(params: {
     };
   }
 
+  // Preview mode
   const store = getPreviewStore();
-  const primaryResident = residentId
-    ? store.residents.find(
-        (r) =>
-          r.id === residentId &&
-          r.homeowner_id === homeownerId &&
-          r.status === "active",
-      )
-    : store.residents.find(
-        (r) => r.homeowner_id === homeownerId && r.status === "active",
+  const activeResidents = store.residents.filter(
+    (r) => r.homeowner_id === homeownerId && r.status === "active",
+  );
+  let targetResidents: ResidentRow[];
+  if (requestedResidentIds.length > 0) {
+    const residentMap = new Map(activeResidents.map((r) => [r.id, r]));
+    const missing = requestedResidentIds.filter((id) => !residentMap.has(id));
+    if (missing.length > 0) {
+      throw new ServiceError(
+        "One or more selected household members were not found under your account.",
+        403,
       );
-  if (!primaryResident) {
-    throw new ServiceError(
-      residentId
-        ? "Selected household member was not found under your account."
-        : "Complete your resident information under My Household before checking in.",
-      residentId ? 403 : 400,
-    );
+    }
+    targetResidents = requestedResidentIds.map((id) => residentMap.get(id)!);
+  } else {
+    const fallback = activeResidents[0];
+    if (!fallback) {
+      throw new ServiceError(
+        "Complete your resident information under My Household before checking in.",
+        400,
+      );
+    }
+    targetResidents = [fallback];
   }
-  const previewTargetName = formatPersonFullName(primaryResident);
 
-  const unit = store.units.find((u) => u.id === primaryResident.unit_id);
-  const building = unit
-    ? store.buildings.find((b) => b.id === unit.building_id)
-    : undefined;
+  const selectedPets = requestedPetIds.map((petId) => {
+    const pet = store.homeownerPets.find(
+      (p) => p.id === petId && p.homeowner_id === homeownerId,
+    );
+    if (!pet) {
+      throw new ServiceError(
+        "One or more selected pets were not found under your account.",
+        403,
+      );
+    }
+    return pet;
+  });
+
+  let snapshotVehicleId: string | null = null;
+  let snapshotVehicleName: string | null = null;
+  let snapshotVehicleType: string | null = null;
+  let snapshotVehiclePlate: string | null = null;
+  if (normalizedTransportMode === "registered_vehicle") {
+    const vehicle = store.homeownerVehicles.find(
+      (v) => v.id === vehicleId && v.homeowner_id === homeownerId,
+    );
+    if (!vehicle) {
+      throw new ServiceError(
+        "Selected vehicle was not found under your account.",
+        403,
+      );
+    }
+    snapshotVehicleId = vehicle.id;
+    snapshotVehicleName = vehicle.make_model?.trim() || vehicle.vehicle_type;
+    snapshotVehicleType = vehicle.vehicle_type;
+    snapshotVehiclePlate = vehicle.plate_number;
+  }
+
   const referenceLoc = store.locations.find((l) => l.status === "active") ?? null;
   const refName = referenceLoc?.name ?? "No reference location configured";
 
   // Non-restrictive Haversine distance monitoring: calculates km from set location
   const geo = evaluateReferenceDistance(
-    coordinates,
+    validCoords,
     referenceLoc
       ? { latitude: referenceLoc.latitude, longitude: referenceLoc.longitude }
       : null,
@@ -748,62 +982,115 @@ export async function processHomeownerSelfCheckInOut(params: {
         : `At ${refName} (${geo.formattedDistance})`
       : geo.formattedDistance;
 
-  const now = new Date();
-  const nowIso = now.toISOString();
   const todayDate = nowIso.slice(0, 10);
+  const targetIds = targetResidents.map((r) => r.id);
+  const targetNames = targetResidents.map((r) => formatPersonFullName(r));
+  const displayNames =
+    targetNames.length === 1
+      ? targetNames[0]
+      : `${targetNames.length} residents`;
 
-  const openLog = store.residentLogs.find(
-    (l) =>
-      l.resident_id === primaryResident.id &&
-      l.entry_status === "checked_in" &&
-      l.check_out_at === null,
+  const openLogByResident = new Map(
+    targetResidents
+      .map((r) => {
+        const log = store.residentLogs.find(
+          (l) =>
+            l.resident_id === r.id &&
+            l.entry_status === "checked_in" &&
+            l.check_out_at === null,
+        );
+        return log ? ([r.id, log] as const) : null;
+      })
+      .filter((entry): entry is readonly [string, PreviewResidentLogRow] =>
+        Boolean(entry),
+      ),
   );
 
   if (action === "check_in") {
-    if (openLog) {
-      throw new ServiceError("You have already checked in.", 409);
+    const alreadyIn = targetResidents.filter((r) => openLogByResident.has(r.id));
+    if (alreadyIn.length > 0) {
+      const names = alreadyIn.map((r) => formatPersonFullName(r)).join(", ");
+      throw new ServiceError(
+        alreadyIn.length === 1
+          ? `${names} is already checked in.`
+          : `${names} are already checked in.`,
+        409,
+      );
     }
 
-    store.residentLogs.unshift({
-      id: crypto.randomUUID(),
-      resident_id: primaryResident.id,
-      unit_id: primaryResident.unit_id,
-      snapshot_resident_code: primaryResident.resident_code,
-      snapshot_resident_name: formatPersonFullName(primaryResident),
-      snapshot_building_no: building?.building_no ?? "—",
-      snapshot_unit_no: unit?.unit_no ?? "—",
-      check_in_at: nowIso,
-      check_in_location_id: referenceLoc?.id ?? null,
-      snapshot_check_in_location: refName,
-      check_in_latitude: geo.latitude,
-      check_in_longitude: geo.longitude,
-      check_in_distance_km: geo.distanceKm,
-      check_in_accuracy_meters: geo.accuracyMeters,
-      check_in_location_availability: geo.availability,
-      check_out_at: null,
-      check_out_location_id: null,
-      snapshot_check_out_location: null,
-      check_out_latitude: null,
-      check_out_longitude: null,
-      check_out_distance_km: null,
-      check_out_accuracy_meters: null,
-      check_out_location_availability: null,
-      snapshot_reference_location: refName,
-      duration_minutes: null,
-      entry_status: "checked_in",
-      recording_method: "self_service",
-      recorded_by_name: null,
-      verification_method: "self_service",
-      location_verification_status:
-        geo.availability === "available" ? "verified" : "not_applicable",
-      processed_by: actorEmail,
-      manual_reason: null,
-      correction_history: [],
-      record_version: 1,
-      exported_batch_id: null,
-      created_at: nowIso,
-      updated_at: nowIso,
-    });
+    for (const resident of targetResidents) {
+      const unit = store.units.find((u) => u.id === resident.unit_id);
+      const building = unit
+        ? store.buildings.find((b) => b.id === unit.building_id)
+        : undefined;
+      const logId = crypto.randomUUID();
+      store.residentLogs.unshift({
+        id: logId,
+        resident_id: resident.id,
+        unit_id: resident.unit_id,
+        snapshot_resident_code: resident.resident_code,
+        snapshot_resident_name: formatPersonFullName(resident),
+        snapshot_building_no: building?.building_no ?? "—",
+        snapshot_unit_no: unit?.unit_no ?? "—",
+        check_in_at: nowIso,
+        check_in_location_id: referenceLoc?.id ?? null,
+        snapshot_check_in_location: refName,
+        check_in_latitude: geo.latitude,
+        check_in_longitude: geo.longitude,
+        check_in_distance_km: geo.distanceKm,
+        check_in_accuracy_meters: geo.accuracyMeters,
+        check_in_location_availability: geo.availability,
+        check_out_at: null,
+        check_out_location_id: null,
+        snapshot_check_out_location: null,
+        check_out_latitude: null,
+        check_out_longitude: null,
+        check_out_distance_km: null,
+        check_out_accuracy_meters: null,
+        check_out_location_availability: null,
+        snapshot_reference_location: refName,
+        check_in_group_id: groupId,
+        check_out_group_id: null,
+        check_in_transport_mode: normalizedTransportMode,
+        check_in_transport_other: normalizedTransportOther,
+        check_in_vehicle_id: snapshotVehicleId,
+        snapshot_check_in_vehicle_name: snapshotVehicleName,
+        snapshot_check_in_vehicle_type: snapshotVehicleType,
+        snapshot_check_in_plate_number: snapshotVehiclePlate,
+        check_out_transport_mode: null,
+        check_out_transport_other: null,
+        check_out_vehicle_id: null,
+        snapshot_check_out_vehicle_name: null,
+        snapshot_check_out_vehicle_type: null,
+        snapshot_check_out_plate_number: null,
+        duration_minutes: null,
+        entry_status: "checked_in",
+        recording_method: "self_service",
+        recorded_by_name: null,
+        verification_method: "self_service",
+        location_verification_status:
+          geo.availability === "available" ? "verified" : "not_applicable",
+        processed_by: actorEmail,
+        manual_reason: null,
+        correction_history: [],
+        record_version: 1,
+        exported_batch_id: null,
+        created_at: nowIso,
+        updated_at: nowIso,
+      });
+
+      for (const pet of selectedPets) {
+        store.residentLogPets.push({
+          id: crypto.randomUUID(),
+          resident_log_id: logId,
+          pet_id: pet.id,
+          event_type: "check_in",
+          snapshot_pet_name: pet.pet_name,
+          snapshot_pet_type: pet.pet_type,
+          created_at: nowIso,
+        });
+      }
+    }
 
     let summary = store.dailySummaries.find((s) => s.summary_date === todayDate);
     if (!summary) {
@@ -816,14 +1103,17 @@ export async function processHomeownerSelfCheckInOut(params: {
       };
       store.dailySummaries.push(summary);
     }
-    summary.resident_check_in_count += 1;
+    summary.resident_check_in_count += targetResidents.length;
 
     return {
       message: isFarAway
-        ? `Check-in successful. ${previewTargetName} is ${distanceSummary}.`
-        : `Check-in successful. ${previewTargetName} has checked in.`,
-      residentId: primaryResident.id,
-      residentName: previewTargetName,
+        ? `Check-in successful. ${displayNames} (${distanceSummary}).`
+        : `Check-in successful for ${displayNames}.`,
+      residentId: targetResidents[0].id,
+      residentIds: targetIds,
+      residentName: targetNames[0],
+      residentNames: targetNames,
+      groupId,
       action: "check_in",
       distanceKm: geo.distanceKm,
       formattedDistance: geo.formattedDistance,
@@ -836,27 +1126,58 @@ export async function processHomeownerSelfCheckInOut(params: {
   }
 
   // Check-Out
-  if (!openLog) {
-    throw new ServiceError("You must check in first.", 409);
+  const notCheckedIn = targetResidents.filter(
+    (r) => !openLogByResident.has(r.id),
+  );
+  if (notCheckedIn.length > 0) {
+    const names = notCheckedIn.map((r) => formatPersonFullName(r)).join(", ");
+    throw new ServiceError(
+      notCheckedIn.length === 1
+        ? `${names} is not currently checked in.`
+        : `${names} are not currently checked in.`,
+      409,
+    );
   }
 
-  const durationMinutes = Math.max(
-    0,
-    Math.round(
-      (now.getTime() - new Date(openLog.check_in_at).getTime()) / 60000,
-    ),
-  );
-  openLog.check_out_at = nowIso;
-  openLog.check_out_location_id = referenceLoc?.id ?? null;
-  openLog.snapshot_check_out_location = refName;
-  openLog.check_out_latitude = geo.latitude;
-  openLog.check_out_longitude = geo.longitude;
-  openLog.check_out_distance_km = geo.distanceKm;
-  openLog.check_out_accuracy_meters = geo.accuracyMeters;
-  openLog.check_out_location_availability = geo.availability;
-  openLog.duration_minutes = durationMinutes;
-  openLog.entry_status = "checked_out";
-  openLog.updated_at = nowIso;
+  for (const resident of targetResidents) {
+    const openLog = openLogByResident.get(resident.id)!;
+    const durationMinutes = Math.max(
+      0,
+      Math.round(
+        (now.getTime() - new Date(openLog.check_in_at).getTime()) / 60000,
+      ),
+    );
+    openLog.check_out_at = nowIso;
+    openLog.check_out_location_id = referenceLoc?.id ?? null;
+    openLog.snapshot_check_out_location = refName;
+    openLog.check_out_latitude = geo.latitude;
+    openLog.check_out_longitude = geo.longitude;
+    openLog.check_out_distance_km = geo.distanceKm;
+    openLog.check_out_accuracy_meters = geo.accuracyMeters;
+    openLog.check_out_location_availability = geo.availability;
+    openLog.check_out_group_id = groupId;
+    openLog.check_out_transport_mode = normalizedTransportMode;
+    openLog.check_out_transport_other = normalizedTransportOther;
+    openLog.check_out_vehicle_id = snapshotVehicleId;
+    openLog.snapshot_check_out_vehicle_name = snapshotVehicleName;
+    openLog.snapshot_check_out_vehicle_type = snapshotVehicleType;
+    openLog.snapshot_check_out_plate_number = snapshotVehiclePlate;
+    openLog.duration_minutes = durationMinutes;
+    openLog.entry_status = "checked_out";
+    openLog.updated_at = nowIso;
+
+    for (const pet of selectedPets) {
+      store.residentLogPets.push({
+        id: crypto.randomUUID(),
+        resident_log_id: openLog.id,
+        pet_id: pet.id,
+        event_type: "check_out",
+        snapshot_pet_name: pet.pet_name,
+        snapshot_pet_type: pet.pet_type,
+        created_at: nowIso,
+      });
+    }
+  }
 
   let summary = store.dailySummaries.find((s) => s.summary_date === todayDate);
   if (!summary) {
@@ -869,14 +1190,17 @@ export async function processHomeownerSelfCheckInOut(params: {
     };
     store.dailySummaries.push(summary);
   }
-  summary.resident_check_out_count += 1;
+  summary.resident_check_out_count += targetResidents.length;
 
   return {
     message: isFarAway
-      ? `Check-out successful. ${previewTargetName} is ${distanceSummary}.`
-      : `Check-out successful. ${previewTargetName} has checked out.`,
-    residentId: primaryResident.id,
-    residentName: previewTargetName,
+      ? `Check-out successful. ${displayNames} (${distanceSummary}).`
+      : `Check-out successful for ${displayNames}.`,
+    residentId: targetResidents[0].id,
+    residentIds: targetIds,
+    residentName: targetNames[0],
+    residentNames: targetNames,
+    groupId,
     action: "check_out",
     distanceKm: geo.distanceKm,
     formattedDistance: geo.formattedDistance,
